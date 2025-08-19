@@ -1,3 +1,6 @@
+
+'use client';
+
 import { MoreHorizontal, PlusCircle, Calendar, MessageCircle, Paperclip } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -8,11 +11,29 @@ import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { PageHeader } from '@/components/page-header';
 import { format } from 'date-fns';
+import { useState } from 'react';
+import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+import { Textarea } from '@/components/ui/textarea';
 
 type Subtask = { id: string; title: string; completed: boolean };
 type ProjectTask = {
   id: string;
-  title:string;
+  title: string;
   dueDate: Date;
   assignees: { avatarUrl: string; fallback: string; name: string }[];
   subtasks: Subtask[];
@@ -20,11 +41,13 @@ type ProjectTask = {
   attachments: number;
 };
 
-const projectPipeline: {
+type ProjectPipelineColumn = {
   id: string;
   title: string;
   tasks: ProjectTask[];
-}[] = [
+};
+
+const initialProjectPipeline: ProjectPipelineColumn[] = [
   {
     id: 'backlog',
     title: 'Backlog',
@@ -54,12 +77,16 @@ const projectPipeline: {
   },
 ];
 
-function ProjectTaskCard({ task }: { task: ProjectTask }) {
+const taskSchema = z.object({
+  title: z.string().min(3, { message: "Title must be at least 3 characters." }),
+});
+
+function ProjectTaskCard({ task, ...props }: { task: ProjectTask, [key: string]: any }) {
   const completedSubtasks = task.subtasks.filter((st) => st.completed).length;
   const progress = task.subtasks.length > 0 ? (completedSubtasks / task.subtasks.length) * 100 : 0;
 
   return (
-    <Card>
+    <Card {...props}>
       <CardHeader className="p-4 pb-2">
         <CardTitle className="text-base font-medium">{task.title}</CardTitle>
       </CardHeader>
@@ -108,24 +135,169 @@ function ProjectTaskCard({ task }: { task: ProjectTask }) {
   );
 }
 
+function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const form = useForm<z.infer<typeof taskSchema>>({
+    resolver: zodResolver(taskSchema),
+    defaultValues: {
+      title: "",
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof taskSchema>) {
+    const newTask: ProjectTask = {
+      id: `p${Math.random().toString(36).substr(2, 9)}`,
+      title: values.title,
+      dueDate: new Date(),
+      assignees: [],
+      subtasks: [],
+      comments: 0,
+      attachments: 0,
+    };
+    onTaskAdd(newTask);
+    setOpen(false);
+    form.reset();
+    toast({
+      title: "Task Added",
+      description: `${values.title} has been added to the backlog.`,
+    })
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <PlusCircle />
+          <span>New Task</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Add New Task</DialogTitle>
+          <DialogDescription>
+            Enter the details for the new task.
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Task Title</FormLabel>
+                  <FormControl>
+                    <Textarea placeholder="e.g., Design new dashboard layout" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit">Add Task</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+
 export default function ProjectsKanbanPage() {
+  const [projectPipeline, setProjectPipeline] = useState<ProjectPipelineColumn[]>(initialProjectPipeline);
+
+  const handleTaskAdd = (task: ProjectTask) => {
+    setProjectPipeline((prevPipeline) => {
+      const newPipeline = [...prevPipeline];
+      const backlogColumn = newPipeline.find(col => col.id === 'backlog');
+      if (backlogColumn) {
+        backlogColumn.tasks.unshift(task);
+      }
+      return newPipeline;
+    });
+  };
+  
+  const onDragEnd = (result: DropResult) => {
+    const { source, destination } = result;
+
+    if (!destination) {
+      return;
+    }
+
+    const sourceColIndex = projectPipeline.findIndex(col => col.id === source.droppableId);
+    const destColIndex = projectPipeline.findIndex(col => col.id === destination.droppableId);
+    const sourceCol = projectPipeline[sourceColIndex];
+    const destCol = projectPipeline[destColIndex];
+
+    const sourceTasks = [...sourceCol.tasks];
+    const [removed] = sourceTasks.splice(source.index, 1);
+    
+    const newPipeline = [...projectPipeline];
+
+    if (source.droppableId === destination.droppableId) {
+      sourceTasks.splice(destination.index, 0, removed);
+      const newCol = {
+        ...sourceCol,
+        tasks: sourceTasks,
+      };
+      newPipeline[sourceColIndex] = newCol;
+      setProjectPipeline(newPipeline);
+    } else {
+      const destTasks = [...destCol.tasks];
+      destTasks.splice(destination.index, 0, removed);
+      const newSourceCol = {
+        ...sourceCol,
+        tasks: sourceTasks,
+      };
+      const newDestCol = {
+        ...destCol,
+        tasks: destTasks,
+      };
+      newPipeline[sourceColIndex] = newSourceCol;
+      newPipeline[destColIndex] = newDestCol;
+      setProjectPipeline(newPipeline);
+    }
+  };
+
+
   return (
     <>
       <PageHeader title="Projects">
-        <Button>
-          <PlusCircle />
-          <span>New Project</span>
-        </Button>
+        <AddTaskDialog onTaskAdd={handleTaskAdd} />
       </PageHeader>
-      <KanbanBoard>
-        {projectPipeline.map((column) => (
-          <KanbanColumn key={column.id} title={column.title} count={column.tasks.length}>
-            {column.tasks.map((task) => (
-              <ProjectTaskCard key={task.id} task={task} />
-            ))}
-          </KanbanColumn>
-        ))}
-      </KanbanBoard>
+      <DragDropContext onDragEnd={onDragEnd}>
+        <KanbanBoard>
+          {projectPipeline.map((column) => (
+             <Droppable key={column.id} droppableId={column.id}>
+              {(provided) => (
+                <KanbanColumn
+                  ref={provided.innerRef}
+                  {...provided.droppableProps}
+                  title={column.title}
+                  count={column.tasks.length}
+                >
+                  {column.tasks.map((task, index) => (
+                    <Draggable key={task.id} draggableId={task.id} index={index}>
+                      {(provided) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.draggableProps}
+                          {...provided.dragHandleProps}
+                        >
+                          <ProjectTaskCard task={task} />
+                        </div>
+                      )}
+                    </Draggable>
+                  ))}
+                  {provided.placeholder}
+                </KanbanColumn>
+              )}
+            </Droppable>
+          ))}
+        </KanbanBoard>
+      </DragDropContext>
     </>
   );
 }
