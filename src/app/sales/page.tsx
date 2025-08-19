@@ -391,10 +391,6 @@ export default function SalesKanbanPage() {
 
   const handleDealDelete = (dealId: string, columnId: string) => {
     deleteDeal(dealId, columnId);
-    toast({
-      title: 'Deal Deleted',
-      description: 'The deal has been removed from the pipeline.',
-    });
   };
 
   const onDragEnd = (result: DropResult) => {
@@ -413,7 +409,7 @@ export default function SalesKanbanPage() {
       if (source.droppableId === destination.droppableId && source.index === destination.index) {
         return;
       }
-      reorderSalesPipeline(salesPipeline, source, destination, draggableId);
+      reorderSalesPipeline(source, destination, draggableId);
     }
   };
   
