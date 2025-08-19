@@ -189,6 +189,7 @@ function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, ...props }: { ta
             <label htmlFor={subtask.id} className={`text-sm ${subtask.completed ? 'line-through text-muted-foreground' : ''}`}>{subtask.title}</label>
           </div>
         ))}
+        {task.subtasks.length > 2 && <p className="text-xs text-muted-foreground">+{task.subtasks.length - 2} more subtasks</p>}
       </CardContent>
       <CardFooter className="flex items-center justify-between p-4 pt-0">
         <div className="flex items-center gap-4 text-sm text-muted-foreground">

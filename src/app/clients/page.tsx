@@ -231,9 +231,17 @@ function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Client) => voi
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>(initialClients);
+  const { toast } = useToast();
 
   const handleClientAdd = (client: Client) => {
     setClients((prevClients) => [client, ...prevClients]);
+  };
+
+  const handleViewContacts = () => {
+    toast({
+      title: 'Feature Coming Soon',
+      description: 'Viewing contacts and interaction history will be implemented in a future update.',
+    });
   };
 
   return (
@@ -267,7 +275,7 @@ export default function ClientsPage() {
             <CardContent className="flex-grow space-y-3">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Globe className="w-4 h-4" />
-                <a href={client.website.startsWith('http') ? client.website : `https://${client.website}`} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                <a href={!client.website.startsWith('http') ? `https://${client.website}` : client.website} target="_blank" rel="noopener noreferrer" className="hover:underline">
                   {client.website}
                 </a>
               </div>
@@ -281,7 +289,7 @@ export default function ClientsPage() {
               </div>
             </CardContent>
             <CardFooter>
-              <Button variant="outline" className="w-full">
+              <Button variant="outline" className="w-full" onClick={handleViewContacts}>
                 View Contacts & History
               </Button>
             </CardFooter>

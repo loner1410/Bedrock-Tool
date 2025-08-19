@@ -26,13 +26,19 @@ import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
 import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
+import { Textarea } from '@/components/ui/textarea';
 
 
 type Deal = {
   id: string;
   title: string;
-  company: string;
+  companyName: string;
   value: number;
+  pocName: string;
+  industry: string;
+  city: string;
+  phoneNumber: string;
+  intent: string;
   contact: {
     name: string;
     avatarUrl: string;
@@ -51,30 +57,29 @@ const initialSalesPipeline: SalesPipelineColumn[] = [
     id: 'proposal-sent',
     title: 'Proposal Sent',
     deals: [
-      { id: 'd1', title: 'Website Redesign', company: 'Innovate Inc.', value: 25000, contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
-      { id: 'd2', title: 'Mobile App Development', company: 'Tech Solutions', value: 45000, contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
+      { id: 'd1', title: 'Website Redesign', companyName: 'Innovate Inc.', value: 25000, pocName: 'Alice Johnson', industry: 'Technology', city: 'San Francisco', phoneNumber: '123-456-7890', intent: 'New website launch', contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
+      { id: 'd2', title: 'Mobile App Development', companyName: 'Tech Solutions', value: 45000, pocName: 'Bob Williams', industry: 'Software', city: 'New York', phoneNumber: '234-567-8901', intent: 'Expand mobile presence', contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
     ],
   },
   {
     id: 'meet-scheduled',
     title: 'Meet Scheduled',
     deals: [
-      { id: 'd3', title: 'Cloud Migration', company: 'Data Systems', value: 35000, contact: { name: 'Charlie Brown', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'CB' } },
+      { id: 'd3', title: 'Cloud Migration', companyName: 'Data Systems', value: 35000, pocName: 'Charlie Brown', industry: 'Data Analytics', city: 'Austin', phoneNumber: '345-678-9012', intent: 'Improve data infrastructure', contact: { name: 'Charlie Brown', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'CB' } },
     ],
   },
   {
     id: 'proposal-development',
     title: 'Proposal Development',
     deals: [
-      { id: 'd4', title: 'SEO & Marketing Campaign', company: 'Growth Co.', value: 15000, contact: { name: 'Diana Prince', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'DP' } },
+      { id: 'd4', title: 'SEO & Marketing Campaign', companyName: 'Growth Co.', value: 15000, pocName: 'Diana Prince', industry: 'Marketing', city: 'Chicago', phoneNumber: '456-789-0123', intent: 'Increase online visibility', contact: { name: 'Diana Prince', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'DP' } },
     ],
   },
   {
     id: 'negotiation',
     title: 'Negotiation',
     deals: [
-      { id: 'd5', title: 'E-commerce Platform', company: 'Global Mart', value: 60000, contact: { name: 'Eve Adams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'EA' } },
-      { id: 'd6', title: 'Custom CRM Development', company: 'Connectify', value: 80000, contact: { name: 'Frank Miller', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'FM' } },
+      { id: 'd5', title: 'E-commerce Platform', companyName: 'Global Mart', value: 60000, pocName: 'Eve Adams', industry: 'Retail', city: 'Los Angeles', phoneNumber: '567-890-1234', intent: 'Launch online store', contact: { name: 'Eve Adams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'EA' } },
     ],
   },
   {
@@ -91,9 +96,13 @@ const initialSalesPipeline: SalesPipelineColumn[] = [
 
 const dealSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
-  company: z.string().min(2, { message: "Company must be at least 2 characters." }),
+  companyName: z.string().min(2, { message: "Company must be at least 2 characters." }),
   value: z.coerce.number().positive({ message: "Value must be a positive number." }),
-  contactName: z.string().min(2, { message: "Contact name must be at least 2 characters." }),
+  pocName: z.string().min(2, { message: "Contact name must be at least 2 characters." }),
+  industry: z.string().min(2, { message: "Industry must be at least 2 characters." }),
+  city: z.string().min(2, { message: "City must be at least 2 characters." }),
+  phoneNumber: z.string().min(10, { message: "Please enter a valid phone number." }),
+  intent: z.string().optional(),
 });
 
 function SalesDealCard({ deal, ...props }: { deal: Deal, [key: string]: any }) {
@@ -115,7 +124,7 @@ function SalesDealCard({ deal, ...props }: { deal: Deal, [key: string]: any }) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <p className="text-sm text-muted-foreground">{deal.company}</p>
+        <p className="text-sm text-muted-foreground">{deal.companyName}</p>
       </CardHeader>
       <CardContent className="p-4 pt-0">
         <div className="flex items-center justify-between">
@@ -123,9 +132,9 @@ function SalesDealCard({ deal, ...props }: { deal: Deal, [key: string]: any }) {
             ${deal.value.toLocaleString()}
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">{deal.contact.name}</span>
+            <span className="text-sm text-muted-foreground">{deal.pocName}</span>
             <Avatar className="w-8 h-8">
-              <AvatarImage src={deal.contact.avatarUrl} alt={deal.contact.name} data-ai-hint="person" />
+              <AvatarImage src={deal.contact.avatarUrl} alt={deal.pocName} data-ai-hint="person" />
               <AvatarFallback>{deal.contact.fallback}</AvatarFallback>
             </Avatar>
           </div>
@@ -142,9 +151,13 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
     resolver: zodResolver(dealSchema),
     defaultValues: {
       title: "",
-      company: "",
+      companyName: "",
       value: 0,
-      contactName: "",
+      pocName: "",
+      industry: "",
+      city: "",
+      phoneNumber: "",
+      intent: "",
     },
   });
 
@@ -152,10 +165,11 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
     const newDeal: Deal = {
       id: `d${Math.random().toString(36).substr(2, 9)}`,
       ...values,
+      intent: values.intent || '',
       contact: {
-        name: values.contactName,
+        name: values.pocName,
         avatarUrl: 'https://placehold.co/40x40.png',
-        fallback: values.contactName.substring(0, 2).toUpperCase(),
+        fallback: values.pocName.substring(0, 2).toUpperCase(),
       },
     };
     onDealAdd(newDeal);
@@ -175,31 +189,18 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
           <span>Add Deal</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>Add New Deal</DialogTitle>
+          <DialogTitle>Add New Lead</DialogTitle>
           <DialogDescription>
-            Enter the details of the new deal to add it to your sales pipeline.
+            Enter the details for the new lead.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <FormField
               control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Deal Title</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g., Website Redesign" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="company"
+              name="companyName"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Company Name</FormLabel>
@@ -212,6 +213,60 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
             />
             <FormField
               control={form.control}
+              name="pocName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>POC Name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Alice Johnson" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="industry"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Industry</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., Technology" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="city"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>City</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., San Francisco" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <FormField
+              control={form.control}
+              name="phoneNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Phone Number</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., 123-456-7890" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
               name="value"
               render={({ field }) => (
                 <FormItem>
@@ -223,14 +278,14 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
                 </FormItem>
               )}
             />
-             <FormField
+            <FormField
               control={form.control}
-              name="contactName"
+              name="intent"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Contact Name</FormLabel>
+                  <FormLabel>Intent</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g., Alice Johnson" {...field} />
+                    <Textarea placeholder="Describe the client's needs or goals..." {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

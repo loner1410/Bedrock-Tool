@@ -53,8 +53,8 @@ const initialTasks: Task[] = [
       fallback: 'AJ',
     },
     dueDate: new Date('2024-08-15'),
-    priority: 'High' as Priority,
-    status: 'In Progress' as Status,
+    priority: 'High',
+    status: 'In Progress',
   },
   {
     id: 'TASK-002',
@@ -65,8 +65,8 @@ const initialTasks: Task[] = [
       fallback: 'BW',
     },
     dueDate: new Date('2024-09-01'),
-    priority: 'Medium' as Priority,
-    status: 'To Do' as Status,
+    priority: 'Medium',
+    status: 'To Do',
   },
   {
     id: 'TASK-003',
@@ -77,8 +77,8 @@ const initialTasks: Task[] = [
       fallback: 'CB',
     },
     dueDate: new Date('2024-08-10'),
-    priority: 'High' as Priority,
-    status: 'Done' as Status,
+    priority: 'High',
+    status: 'Done',
   },
   {
     id: 'TASK-004',
@@ -89,8 +89,8 @@ const initialTasks: Task[] = [
       fallback: 'DP',
     },
     dueDate: new Date('2024-08-12'),
-    priority: 'Medium' as Priority,
-    status: 'In Progress' as Status,
+    priority: 'Medium',
+    status: 'In Progress',
   },
   {
     id: 'TASK-005',
@@ -101,20 +101,20 @@ const initialTasks: Task[] = [
       fallback: 'EA',
     },
     dueDate: new Date('2024-08-08'),
-    priority: 'Low' as Priority,
-    status: 'To Do' as Status,
+    priority: 'Low',
+    status: 'To Do',
   },
 ];
 
 const priorityClasses: Record<Priority, string> = {
-  High: 'border-red-500/50 bg-red-500/20 text-red-700 hover:bg-red-500/30',
-  Medium: 'border-yellow-500/50 bg-yellow-500/20 text-yellow-700 hover:bg-yellow-500/30',
-  Low: 'border-gray-500/50 bg-gray-500/20 text-gray-700 hover:bg-gray-500/30',
+  High: 'border-red-500/50 bg-red-500/20 text-red-700 dark:text-red-300 dark:bg-red-500/10 dark:border-red-500/30',
+  Medium: 'border-yellow-500/50 bg-yellow-500/20 text-yellow-700 dark:text-yellow-300 dark:bg-yellow-500/10 dark:border-yellow-500/30',
+  Low: 'border-gray-500/50 bg-gray-500/20 text-gray-700 dark:text-gray-300 dark:bg-gray-500/10 dark:border-gray-500/30',
 };
 const statusClasses: Record<Status, string> = {
-  'To Do': 'bg-gray-500/20 text-gray-700',
-  'In Progress': 'bg-blue-500/20 text-blue-700',
-  Done: 'bg-green-500/20 text-green-700',
+  'To Do': 'bg-gray-500/20 text-gray-700 dark:text-gray-300 dark:bg-gray-500/10',
+  'In Progress': 'bg-blue-500/20 text-blue-700 dark:text-blue-300 dark:bg-blue-500/10',
+  Done: 'bg-green-500/20 text-green-700 dark:text-green-300 dark:bg-green-500/10',
 };
 
 const taskSchema = z.object({
