@@ -282,15 +282,6 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<ProjectTask, 'id'
   )
 }
 
-const initialProjectPipeline: Omit<ProjectPipelineColumn, 'tasks'>[] = [
-    { id: 'scoping', title: 'Scoping' },
-    { id: 'planning', title: 'Planning' },
-    { id: 'executing', title: 'Executing' },
-    { id: 'pending-qc', title: 'Pending QC' },
-    { id: 'closing', title: 'Closing' },
-    { id: 'completed', title: 'Completed' },
-];
-
 export default function ProjectsKanbanPage() {
   const { projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline } = useAppContext();
   const { toast } = useToast();
@@ -299,6 +290,15 @@ export default function ProjectsKanbanPage() {
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  const initialProjectPipeline: Omit<ProjectPipelineColumn, 'tasks'>[] = [
+    { id: 'scoping', title: 'Scoping' },
+    { id: 'planning', title: 'Planning' },
+    { id: 'executing', title: 'Executing' },
+    { id: 'pending-qc', title: 'Pending QC' },
+    { id: 'closing', title: 'Closing' },
+    { id: 'completed', title: 'Completed' },
+  ];
 
   const handleTaskAdd = (taskData: Omit<ProjectTask, 'id' | 'order'>) => {
     addProject(taskData);

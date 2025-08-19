@@ -372,15 +372,6 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id' | 'ord
   )
 }
 
-const initialSalesPipeline: Omit<SalesPipelineColumn, 'deals'>[] = [
-    { id: 'proposal-sent', title: 'Proposal Sent' },
-    { id: 'meet-scheduled', title: 'Meet Scheduled' },
-    { id: 'proposal-development', title: 'Proposal Development' },
-    { id: 'negotiation', title: 'Negotiation' },
-    { id: 'closed-won', title: 'Closed Won' },
-    { id: 'closed-lost', title: 'Closed Lost' },
-];
-
 export default function SalesKanbanPage() {
   const { salesPipeline, addClient, addDeal, updateDeal, addProject, deleteDeal, reorderSalesPipeline } = useAppContext();
   const { toast } = useToast();
@@ -390,6 +381,14 @@ export default function SalesKanbanPage() {
     setIsClient(true);
   }, []);
 
+  const initialSalesPipeline: Omit<SalesPipelineColumn, 'deals'>[] = [
+    { id: 'proposal-sent', title: 'Proposal Sent' },
+    { id: 'meet-scheduled', title: 'Meet Scheduled' },
+    { id: 'proposal-development', title: 'Proposal Development' },
+    { id: 'negotiation', title: 'Negotiation' },
+    { id: 'closed-won', title: 'Closed Won' },
+    { id: 'closed-lost', title: 'Closed Lost' },
+  ];
 
   const handleDealAdd = (dealData: Omit<Deal, 'id' | 'order'>) => {
     addDeal(dealData);
