@@ -47,7 +47,7 @@ const newDealSchema = z.object({
 });
 
 
-function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Client) => void }) {
+function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Omit<Client, 'id'>) => void }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof clientSchema>>({
@@ -63,11 +63,7 @@ function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Client) => voi
   });
 
   function onSubmit(values: z.infer<typeof clientSchema>) {
-    const newClient: Client = {
-      id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
-      ...values,
-    };
-    onClientAdd(newClient);
+    onClientAdd(values);
     setOpen(false);
     form.reset();
     toast({
@@ -192,7 +188,7 @@ function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Client) => voi
   );
 }
 
-function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: Client; onDealAdd: (deal: Deal) => void; children: React.ReactNode }) {
+function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: Client; onDealAdd: (deal: Omit<Deal, 'id' | 'order'>) => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof newDealSchema>>({
@@ -207,8 +203,7 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
   });
 
   function onSubmit(values: z.infer<typeof newDealSchema>) {
-    const newDeal: Deal = {
-      id: `d${Math.random().toString(36).substr(2, 9)}`,
+    const newDealData: Omit<Deal, 'id' | 'order'> = {
       companyName: client.companyName,
       industry: client.industry,
       city: client.city,
@@ -222,7 +217,7 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
         fallback: values.pocName.substring(0, 2).toUpperCase(),
       },
     };
-    onDealAdd(newDeal);
+    onDealAdd(newDealData);
     setOpen(false);
     form.reset();
     toast({
@@ -321,8 +316,8 @@ export default function ClientsPage() {
   const { clients, addClient, deleteClient, addDeal, salesPipeline } = useAppContext();
   const { toast } = useToast();
 
-  const handleClientAdd = (client: Client) => {
-    addClient(client);
+  const handleClientAdd = (clientData: Omit<Client, 'id'>) => {
+    addClient(clientData);
   };
 
   const handleClientDelete = (clientId: string) => {
@@ -333,8 +328,8 @@ export default function ClientsPage() {
     });
   };
 
-  const handleDealAdd = (deal: Deal) => {
-    addDeal(deal);
+  const handleDealAdd = (dealData: Omit<Deal, 'id' | 'order'>) => {
+    addDeal(dealData);
   }
 
   const handleViewContacts = () => {

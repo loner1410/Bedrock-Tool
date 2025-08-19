@@ -44,7 +44,7 @@ const taskSchema = z.object({
   })),
 });
 
-function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, onTaskUpdate: (task: ProjectTask) => void, children: React.ReactNode }) {
+function EditTaskDialog({ task, columnId, onTaskUpdate, children }: { task: ProjectTask, columnId: string, onTaskUpdate: (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => void, children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof taskSchema>>({
@@ -61,8 +61,7 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, o
   });
 
   function onSubmit(values: z.infer<typeof taskSchema>) {
-    const updatedTask = { ...task, ...values };
-    onTaskUpdate(updatedTask);
+    onTaskUpdate(task.id, columnId, values);
     setOpen(false);
     toast({
       title: "Task Updated",
@@ -139,7 +138,7 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, o
 }
 
 
-function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTaskDelete, ...props }: { task: ProjectTask, columnId: string, onSubtaskToggle: (taskId: string, subtaskId: string) => void, onTaskUpdate: (task: ProjectTask) => void, onTaskDelete: (taskId: string, columnId: string) => void, [key: string]: any }) {
+function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTaskDelete, ...props }: { task: ProjectTask, columnId: string, onSubtaskToggle: (taskId: string, subtaskId: string, columnId: string) => void, onTaskUpdate: (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => void, onTaskDelete: (taskId: string, columnId: string) => void, [key: string]: any }) {
   const completedSubtasks = task.subtasks.filter((st) => st.completed).length;
   const progress = task.subtasks.length > 0 ? (completedSubtasks / task.subtasks.length) * 100 : 0;
 
@@ -155,7 +154,7 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <EditTaskDialog task={task} onTaskUpdate={onTaskUpdate}>
+              <EditTaskDialog task={task} columnId={columnId} onTaskUpdate={onTaskUpdate}>
                 <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
               </EditTaskDialog>
               <DropdownMenuItem className="text-destructive" onSelect={() => onTaskDelete(task.id, columnId)}>Delete</DropdownMenuItem>
@@ -178,7 +177,7 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
             <div className="space-y-2 pr-4">
               {task.subtasks.map((subtask) => (
                 <div key={subtask.id} className="flex items-center gap-2">
-                  <Checkbox id={`${task.id}-${subtask.id}`} checked={subtask.completed} onCheckedChange={() => onSubtaskToggle(task.id, subtask.id)} />
+                  <Checkbox id={`${task.id}-${subtask.id}`} checked={subtask.completed} onCheckedChange={() => onSubtaskToggle(task.id, subtask.id, columnId)} />
                   <label htmlFor={`${task.id}-${subtask.id}`} className={`text-sm ${subtask.completed ? 'line-through text-muted-foreground' : ''}`}>{subtask.title}</label>
                 </div>
               ))}
@@ -214,7 +213,7 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
   );
 }
 
-function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }) {
+function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<ProjectTask, 'id' | 'order'>) => void }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof taskSchema>>({
@@ -226,17 +225,15 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
   });
 
   function onSubmit(values: z.infer<typeof taskSchema>) {
-    const newTask: ProjectTask = {
-      id: `p${Math.random().toString(36).substr(2, 9)}`,
+    const newTaskData: Omit<ProjectTask, 'id' | 'order'> = {
       title: values.title,
       dueDate: new Date(),
       assignees: [],
       subtasks: values.subtasks,
       comments: 0,
       attachments: 0,
-      order: 0, // Will be set correctly in addProject
     };
-    onTaskAdd(newTask);
+    onTaskAdd(newTaskData);
     setOpen(false);
     form.reset();
     toast({
@@ -287,7 +284,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
 
 
 export default function ProjectsKanbanPage() {
-  const { projectPipeline, setProjectPipeline, addProject, deleteProjectTask, reorderProjectPipeline } = useAppContext();
+  const { projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline } = useAppContext();
   const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
 
@@ -295,18 +292,12 @@ export default function ProjectsKanbanPage() {
     setIsClient(true);
   }, []);
 
-  const handleTaskAdd = (task: ProjectTask) => {
-    addProject(task);
+  const handleTaskAdd = (taskData: Omit<ProjectTask, 'id' | 'order'>) => {
+    addProject(taskData);
   };
   
-  const handleTaskUpdate = (updatedTask: ProjectTask) => {
-    const newPipeline = projectPipeline.map(column => ({
-      ...column,
-      tasks: column.tasks.map(task =>
-        task.id === updatedTask.id ? updatedTask : task
-      ),
-    }));
-    setProjectPipeline(newPipeline);
+  const handleTaskUpdate = (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => {
+    updateProjectTask(taskId, columnId, updatedData);
   };
 
   const handleTaskDelete = (taskId: string, columnId: string) => {
@@ -317,23 +308,15 @@ export default function ProjectsKanbanPage() {
     });
   };
 
-  const handleSubtaskToggle = (taskId: string, subtaskId: string) => {
-    const newPipeline = projectPipeline.map(column => ({
-      ...column,
-      tasks: column.tasks.map(task => {
-        if (task.id === taskId) {
-          const newSubtasks = task.subtasks.map(subtask => {
-            if (subtask.id === subtaskId) {
-              return { ...subtask, completed: !subtask.completed };
-            }
-            return subtask;
-          });
-          return { ...task, subtasks: newSubtasks };
-        }
-        return task;
-      }),
-    }));
-    setProjectPipeline(newPipeline);
+  const handleSubtaskToggle = (taskId: string, subtaskId: string, columnId: string) => {
+    const column = projectPipeline.find(c => c.id === columnId);
+    const task = column?.tasks.find(t => t.id === taskId);
+    if (task) {
+      const newSubtasks = task.subtasks.map(subtask => 
+        subtask.id === subtaskId ? { ...subtask, completed: !subtask.completed } : subtask
+      );
+      updateProjectTask(taskId, columnId, { subtasks: newSubtasks });
+    }
   };
 
   const onDragEnd = (result: DropResult) => {
@@ -387,7 +370,9 @@ export default function ProjectsKanbanPage() {
       ) : (
         <KanbanBoard>
           {projectPipeline.map((column) => (
-            <KanbanColumn key={column.id} title={column.title} count={0} />
+             <KanbanColumn key={column.id} title={column.title} count={0} >
+              <Card><CardHeader><CardTitle><div className="h-4 bg-gray-200 rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-gray-200 rounded w-full" /><div className="h-4 bg-gray-200 rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-gray-200 rounded w-full" /></CardFooter></Card>
+            </KanbanColumn>
           ))}
         </KanbanBoard>
       )}

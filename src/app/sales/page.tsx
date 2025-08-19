@@ -52,7 +52,7 @@ const editDealSchema = z.object({
   meetingNotes: z.string().optional(),
 });
 
-function EditDealDialog({ deal, onDealUpdate, children }: { deal: Deal, onDealUpdate: (deal: Deal) => void, children: React.ReactNode }) {
+function EditDealDialog({ deal, columnId, onDealUpdate, children }: { deal: Deal, columnId: string, onDealUpdate: (dealId: string, columnId: string, updatedData: Partial<Deal>) => void, children: React.ReactNode }) {
     const [open, setOpen] = useState(false);
     const { toast } = useToast();
     const form = useForm<z.infer<typeof editDealSchema>>({
@@ -64,8 +64,7 @@ function EditDealDialog({ deal, onDealUpdate, children }: { deal: Deal, onDealUp
     });
   
     function onSubmit(values: z.infer<typeof editDealSchema>) {
-      const updatedDeal = { ...deal, ...values };
-      onDealUpdate(updatedDeal);
+      onDealUpdate(deal.id, columnId, values);
       setOpen(false);
       toast({
         title: "Deal Updated",
@@ -146,7 +145,7 @@ function EditDealDialog({ deal, onDealUpdate, children }: { deal: Deal, onDealUp
     );
   }
 
-function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }: { deal: Deal, columnId: string, onDealUpdate: (deal: Deal) => void, onDealDelete: (dealId: string, columnId: string) => void, [key: string]: any }) {
+function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }: { deal: Deal, columnId: string, onDealUpdate: (dealId: string, columnId: string, updatedData: Partial<Deal>) => void, onDealDelete: (dealId: string, columnId: string) => void, [key: string]: any }) {
   return (
     <Card {...props}>
       <CardHeader className="p-4">
@@ -159,7 +158,7 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }:
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <EditDealDialog deal={deal} onDealUpdate={onDealUpdate}>
+              <EditDealDialog deal={deal} columnId={columnId} onDealUpdate={onDealUpdate}>
                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
               </EditDealDialog>
               <DropdownMenuItem>Archive</DropdownMenuItem>
@@ -201,7 +200,7 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }:
   );
 }
 
-function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
+function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id' | 'order'>) => void }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof dealSchema>>({
@@ -219,8 +218,7 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
   });
 
   function onSubmit(values: z.infer<typeof dealSchema>) {
-    const newDeal: Deal = {
-      id: `d${Math.random().toString(36).substr(2, 9)}`,
+    const newDealData: Omit<Deal, 'id' | 'order'> = {
       ...values,
       intent: values.intent || '',
       website: `${values.companyName.toLowerCase().replace(/\s/g, '')}.com`,
@@ -231,9 +229,8 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
         avatarUrl: 'https://placehold.co/40x40.png',
         fallback: values.pocName.substring(0, 2).toUpperCase(),
       },
-      order: 0, // Will be set correctly in addDeal
     };
-    onDealAdd(newDeal);
+    onDealAdd(newDealData);
     setOpen(false);
     form.reset();
     toast({
@@ -376,7 +373,7 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, setSalesPipeline, addClient, addDeal, addProject, deleteDeal, reorderSalesPipeline } = useAppContext();
+  const { salesPipeline, addClient, addDeal, updateDeal, addProject, deleteDeal, reorderSalesPipeline } = useAppContext();
   const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
 
@@ -385,18 +382,12 @@ export default function SalesKanbanPage() {
   }, []);
 
 
-  const handleDealAdd = (deal: Deal) => {
-    addDeal(deal);
+  const handleDealAdd = (dealData: Omit<Deal, 'id' | 'order'>) => {
+    addDeal(dealData);
   };
 
-  const handleDealUpdate = (updatedDeal: Deal) => {
-    const newPipeline = salesPipeline.map(column => ({
-      ...column,
-      deals: column.deals.map(deal => 
-        deal.id === updatedDeal.id ? updatedDeal : deal
-      ),
-    }));
-    setSalesPipeline(newPipeline);
+  const handleDealUpdate = (dealId: string, columnId: string, updatedData: Partial<Deal>) => {
+    updateDeal(dealId, columnId, updatedData);
   };
 
   const handleDealDelete = (dealId: string, columnId: string) => {
@@ -422,8 +413,7 @@ export default function SalesKanbanPage() {
         const movedDeal = sourceCol.deals.find(d => d.id === draggableId);
         if (!movedDeal) return;
 
-        const newClient: Client = {
-            id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+        const newClient: Omit<Client, 'id'> = {
             companyName: movedDeal.companyName,
             industry: movedDeal.industry,
             city: movedDeal.city,
@@ -434,7 +424,6 @@ export default function SalesKanbanPage() {
         addClient(newClient);
 
         const newProject = {
-            id: `p${Math.random().toString(36).substr(2, 9)}`,
             title: `New Project for ${movedDeal.companyName}`,
             dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
             assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
@@ -445,7 +434,6 @@ export default function SalesKanbanPage() {
             ],
             comments: 0,
             attachments: 0,
-            order: 0, // Will be set correctly in addProject
         };
         addProject(newProject);
         
@@ -496,7 +484,9 @@ export default function SalesKanbanPage() {
       ) : (
         <KanbanBoard>
           {salesPipeline.map((column) => (
-            <KanbanColumn key={column.id} title={column.title} count={0} />
+             <KanbanColumn key={column.id} title={column.title} count={0} >
+                <Card><CardHeader><CardTitle><div className="h-4 bg-gray-200 rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-gray-200 rounded w-full" /><div className="h-4 bg-gray-200 rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-gray-200 rounded w-full" /></CardFooter></Card>
+             </KanbanColumn>
           ))}
         </KanbanBoard>
       )}

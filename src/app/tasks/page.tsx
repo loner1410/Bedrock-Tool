@@ -46,7 +46,7 @@ const taskSchema = z.object({
   title: z.string().min(3, { message: 'Title must be at least 3 characters.' }),
 });
 
-function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Task) => void }) {
+function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<Task, 'id'>) => void }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof taskSchema>>({
@@ -57,15 +57,14 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Task) => void }) {
   });
 
   function onSubmit(values: z.infer<typeof taskSchema>) {
-    const newTask: Task = {
-      id: `TASK-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+    const newTaskData: Omit<Task, 'id'> = {
       title: values.title,
       assignee: { name: 'You', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'U' },
       dueDate: new Date(),
       priority: 'Medium',
       status: 'To Do',
     };
-    onTaskAdd(newTask);
+    onTaskAdd(newTaskData);
     setOpen(false);
     form.reset();
     toast({
@@ -115,7 +114,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Task) => void }) {
 }
 
 
-function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUpdate: (task: Task) => void; children: React.ReactNode }) {
+function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUpdate: (taskId: string, updatedData: Partial<Task>) => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof taskSchema>>({
@@ -126,8 +125,7 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUp
   });
 
   function onSubmit(values: z.infer<typeof taskSchema>) {
-    const updatedTask = { ...task, ...values };
-    onTaskUpdate(updatedTask);
+    onTaskUpdate(task.id, values);
     setOpen(false);
     toast({
       title: 'Task Updated',
@@ -169,15 +167,15 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUp
 }
 
 export default function InternalTasksPage() {
-  const { tasks, setTasks, addTask, deleteTask } = useAppContext();
+  const { tasks, addTask, updateTask, deleteTask } = useAppContext();
   const { toast } = useToast();
 
-  const handleTaskAdd = (task: Task) => {
-    addTask(task);
+  const handleTaskAdd = (taskData: Omit<Task, 'id'>) => {
+    addTask(taskData);
   };
 
-  const handleTaskUpdate = (updatedTask: Task) => {
-    setTasks((prevTasks) => prevTasks.map((task) => (task.id === updatedTask.id ? updatedTask : task)));
+  const handleTaskUpdate = (taskId: string, updatedData: Partial<Task>) => {
+    updateTask(taskId, updatedData);
   };
 
   const handleTaskDelete = (taskId: string) => {
