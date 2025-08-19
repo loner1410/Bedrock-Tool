@@ -2,8 +2,10 @@
 'use client';
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
-import { stringify } from 'flatted';
+import { stringify, parse } from 'flatted';
 
 // Initial Data
 const initialClients: Client[] = [
@@ -56,155 +58,226 @@ const initialTasks: Task[] = [
   { id: 'TASK-001', title: 'Update Q3 financial report', assignee: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' }, dueDate: new Date('2024-08-15'), priority: 'High', status: 'In Progress' },
 ];
 
+const dateReviver = (key: string, value: any) => {
+  if ((key === 'dueDate' || key === 'meetingDate') && typeof value === 'string') {
+    const date = new Date(value);
+    if (!isNaN(date.getTime())) {
+      return date;
+    }
+  }
+  return value;
+};
+
+
+const serializeDates = (data: any) => {
+  return JSON.parse(stringify(data));
+};
+
+const deserializeDates = (data: any) => {
+    return parse(JSON.stringify(data), dateReviver);
+};
+
 
 interface AppContextType {
   clients: Client[];
-  setClients: React.Dispatch<React.SetStateAction<Client[]>>;
-  addClient: (client: Client) => void;
-  deleteClient: (clientId: string) => void;
+  setClients: (clients: Client[]) => Promise<void>;
+  addClient: (client: Client) => Promise<void>;
+  deleteClient: (clientId: string) => Promise<void>;
   salesPipeline: SalesPipelineColumn[];
-  setSalesPipeline: React.Dispatch<React.SetStateAction<SalesPipelineColumn[]>>;
-  addDeal: (deal: Deal) => void;
-  deleteDeal: (dealId: string) => void;
+  setSalesPipeline: (pipeline: SalesPipelineColumn[]) => Promise<void>;
+  addDeal: (deal: Deal) => Promise<void>;
+  deleteDeal: (dealId: string) => Promise<void>;
   projectPipeline: ProjectPipelineColumn[];
-  setProjectPipeline: React.Dispatch<React.SetStateAction<ProjectPipelineColumn[]>>;
-  addProject: (project: ProjectTask) => void;
-  deleteProjectTask: (taskId: string) => void;
+  setProjectPipeline: (pipeline: ProjectPipelineColumn[]) => Promise<void>;
+  addProject: (project: ProjectTask) => Promise<void>;
+  deleteProjectTask: (taskId: string) => Promise<void>;
   tasks: Task[];
-  setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
-  addTask: (task: Task) => void;
-  deleteTask: (taskId: string) => void;
+  setTasks: (tasks: Task[]) => Promise<void>;
+  addTask: (task: Task) => Promise<void>;
+  deleteTask: (taskId: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-// Helper function to load data from localStorage
-const loadFromLocalStorage = <T,>(key: string, defaultValue: T, reviver?: (key: string, value: any) => any): T => {
-  if (typeof window === 'undefined') {
-    return defaultValue;
-  }
-  try {
-    const item = window.localStorage.getItem(key);
-    if (item) {
-      const parsed = JSON.parse(item, reviver);
-      // Basic type check to ensure stored data matches expected structure
-      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object' && parsed[0] !== null && Array.isArray(defaultValue) && defaultValue.length > 0) {
-        const defaultKeys = Object.keys(defaultValue[0]);
-        const parsedKeys = Object.keys(parsed[0]);
-        if (defaultKeys.every(key => parsedKeys.includes(key))) {
-          return parsed;
-        }
-      }
-      if (Array.isArray(parsed) && parsed.length === 0 && Array.isArray(defaultValue)) {
-        return parsed;
-      }
-      return defaultValue;
-    }
-    return defaultValue;
-  } catch (error) {
-    console.warn(`Error reading localStorage key "${key}":`, error);
-    return defaultValue;
+const seedInitialData = async () => {
+  const clientsCollection = collection(db, 'clients');
+  const clientsSnapshot = await getDocs(clientsCollection);
+  if (clientsSnapshot.empty) {
+    const batch = writeBatch(db);
+    initialClients.forEach(client => {
+      const docRef = doc(clientsCollection, client.id);
+      batch.set(docRef, serializeDates(client));
+    });
+
+    const salesPipelineCollection = collection(db, 'salesPipeline');
+    initialSalesPipeline.forEach(column => {
+      const docRef = doc(salesPipelineCollection, column.id);
+      batch.set(docRef, serializeDates(column));
+    });
+
+    const projectPipelineCollection = collection(db, 'projectPipeline');
+    initialProjectPipeline.forEach(column => {
+      const docRef = doc(projectPipelineCollection, column.id);
+      batch.set(docRef, serializeDates(column));
+    });
+
+    const tasksCollection = collection(db, 'tasks');
+    initialTasks.forEach(task => {
+      const docRef = doc(tasksCollection, task.id);
+      batch.set(docRef, serializeDates(task));
+    });
+
+    await batch.commit();
+    console.log("Initial data seeded to Firestore.");
   }
 };
 
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
+  const [clients, _setClients] = useState<Client[]>([]);
+  const [salesPipeline, _setSalesPipeline] = useState<SalesPipelineColumn[]>([]);
+  const [projectPipeline, _setProjectPipeline] = useState<ProjectPipelineColumn[]>([]);
+  const [tasks, _setTasks] = useState<Task[]>([]);
+
+  useEffect(() => {
+    seedInitialData();
+
+    const unsubscribeClients = onSnapshot(collection(db, 'clients'), (snapshot) => {
+      const clientsData = snapshot.docs.map(doc => deserializeDates(doc.data()) as Client);
+      _setClients(clientsData);
+    });
+
+    const unsubscribeSales = onSnapshot(collection(db, 'salesPipeline'), (snapshot) => {
+      const pipelineData = snapshot.docs.map(doc => deserializeDates(doc.data()) as SalesPipelineColumn);
+      const orderedSalesPipeline = [
+        'proposal-sent', 'meet-scheduled', 'proposal-development', 
+        'negotiation', 'closed-won', 'closed-lost'
+      ].map(id => pipelineData.find(col => col.id === id)).filter(Boolean) as SalesPipelineColumn[];
+      _setSalesPipeline(orderedSalesPipeline);
+    });
+
+    const unsubscribeProjects = onSnapshot(collection(db, 'projectPipeline'), (snapshot) => {
+      const pipelineData = snapshot.docs.map(doc => deserializeDates(doc.data()) as ProjectPipelineColumn);
+       const orderedProjectPipeline = [
+        'scoping', 'planning', 'executing', 
+        'pending-qc', 'closing', 'completed'
+      ].map(id => pipelineData.find(col => col.id === id)).filter(Boolean) as ProjectPipelineColumn[];
+      _setProjectPipeline(orderedProjectPipeline);
+    });
+
+    const unsubscribeTasks = onSnapshot(collection(db, 'tasks'), (snapshot) => {
+      const tasksData = snapshot.docs.map(doc => deserializeDates(doc.data()) as Task);
+      _setTasks(tasksData);
+    });
+
+    return () => {
+      unsubscribeClients();
+      unsubscribeSales();
+      unsubscribeProjects();
+      unsubscribeTasks();
+    };
+  }, []);
+
+  const addClient = async (client: Client) => {
+    const clientRef = doc(db, 'clients', client.id);
+    await setDoc(clientRef, serializeDates(client));
+  };
   
-  // Date Revivers
-  const dateReviver = (key: string, value: any) => {
-    if (key === 'dueDate' || key === 'meetingDate') {
-      if (typeof value === 'string') {
-        const date = new Date(value);
-        if (!isNaN(date.getTime())) {
-          return date;
-        }
-      }
+  const setClients = async (clients: Client[]) => {
+    const batch = writeBatch(db);
+    const clientsCollection = collection(db, 'clients');
+    const snapshot = await getDocs(clientsCollection);
+    snapshot.docs.forEach(doc => batch.delete(doc.ref));
+    clients.forEach(client => {
+      const docRef = doc(clientsCollection, client.id);
+      batch.set(docRef, serializeDates(client));
+    });
+    await batch.commit();
+  };
+
+  const deleteClient = async (clientId: string) => {
+    await deleteDoc(doc(db, 'clients', clientId));
+  };
+
+  const setSalesPipeline = async (pipeline: SalesPipelineColumn[]) => {
+    const batch = writeBatch(db);
+    pipeline.forEach(column => {
+      const docRef = doc(db, 'salesPipeline', column.id);
+      batch.set(docRef, serializeDates(column));
+    });
+    await batch.commit();
+  };
+
+  const addDeal = async (deal: Deal) => {
+    const pipeline = [...salesPipeline];
+    const proposalSentColumn = pipeline.find(col => col.id === 'proposal-sent');
+    if (proposalSentColumn) {
+      proposalSentColumn.deals.unshift(deal);
+      await setSalesPipeline(pipeline);
     }
-    return value;
   };
 
-  const [clients, setClients] = useState<Client[]>(() => loadFromLocalStorage('clients', initialClients));
-  const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>(() => loadFromLocalStorage('salesPipeline', initialSalesPipeline, dateReviver));
-  const [projectPipeline, setProjectPipeline] = useState<ProjectPipelineColumn[]>(() => loadFromLocalStorage('projectPipeline', initialProjectPipeline, dateReviver));
-  const [tasks, setTasks] = useState<Task[]>(() => loadFromLocalStorage('tasks', initialTasks, dateReviver));
-
-
-  useEffect(() => {
-    localStorage.setItem('clients', stringify(clients));
-  }, [clients]);
-
-  useEffect(() => {
-    localStorage.setItem('salesPipeline', stringify(salesPipeline));
-  }, [salesPipeline]);
-
-  useEffect(() => {
-    localStorage.setItem('projectPipeline', stringify(projectPipeline));
-  }, [projectPipeline]);
-
-  useEffect(() => {
-    localStorage.setItem('tasks', stringify(tasks));
-  }, [tasks]);
-
-
-  const addClient = (client: Client) => {
-    setClients((prev) => [client, ...prev]);
-  };
-
-  const deleteClient = (clientId: string) => {
-    setClients((prev) => prev.filter(client => client.id !== clientId));
-  };
-
-  const addDeal = (deal: Deal) => {
-    setSalesPipeline((prev) => {
-      const newPipeline = [...prev];
-      newPipeline[0].deals.unshift(deal);
-      return newPipeline;
-    });
-  };
-
-  const deleteDeal = (dealId: string) => {
-    setSalesPipeline((prev) => 
-      prev.map(column => ({
-        ...column,
-        deals: column.deals.filter(deal => deal.id !== dealId)
-      }))
-    );
+  const deleteDeal = async (dealId: string) => {
+    const newPipeline = salesPipeline.map(column => ({
+      ...column,
+      deals: column.deals.filter(deal => deal.id !== dealId)
+    }));
+    await setSalesPipeline(newPipeline);
   };
   
-  const addProject = (project: ProjectTask) => {
-    setProjectPipeline((prev) => {
-        const newPipeline = [...prev];
-        const scopingColumn = newPipeline.find(col => col.id === 'scoping');
-        if (scopingColumn) {
-            scopingColumn.tasks.unshift(project);
-        }
-        return newPipeline;
+  const setProjectPipeline = async (pipeline: ProjectPipelineColumn[]) => {
+    const batch = writeBatch(db);
+    pipeline.forEach(column => {
+      const docRef = doc(db, 'projectPipeline', column.id);
+      batch.set(docRef, serializeDates(column));
     });
+    await batch.commit();
   };
 
-  const deleteProjectTask = (taskId: string) => {
-    setProjectPipeline((prev) => 
-      prev.map(column => ({
-        ...column,
-        tasks: column.tasks.filter(task => task.id !== taskId)
-      }))
-    );
+  const addProject = async (project: ProjectTask) => {
+    const pipeline = [...projectPipeline];
+    const scopingColumn = pipeline.find(col => col.id === 'scoping');
+    if (scopingColumn) {
+      scopingColumn.tasks.unshift(project);
+      await setProjectPipeline(pipeline);
+    }
   };
 
-  const addTask = (task: Task) => {
-    setTasks((prev) => [task, ...prev]);
+  const deleteProjectTask = async (taskId: string) => {
+    const newPipeline = projectPipeline.map(column => ({
+      ...column,
+      tasks: column.tasks.filter(task => task.id !== taskId)
+    }));
+    await setProjectPipeline(newPipeline);
+  };
+  
+  const setTasks = async (tasks: Task[]) => {
+    const batch = writeBatch(db);
+    const tasksCollection = collection(db, 'tasks');
+    const snapshot = await getDocs(tasksCollection);
+    snapshot.docs.forEach(doc => batch.delete(doc.ref));
+    tasks.forEach(task => {
+      const docRef = doc(tasksCollection, task.id);
+      batch.set(docRef, serializeDates(task));
+    });
+    await batch.commit();
   };
 
-  const deleteTask = (taskId: string) => {
-    setTasks((prev) => prev.filter(task => task.id !== taskId));
+  const addTask = async (task: Task) => {
+    const taskRef = doc(db, 'tasks', task.id);
+    await setDoc(taskRef, serializeDates(task));
+  };
+
+  const deleteTask = async (taskId: string) => {
+    await deleteDoc(doc(db, 'tasks', taskId));
   };
 
   return (
-    <AppContext.Provider value={{ 
-        clients, setClients, addClient, deleteClient,
-        salesPipeline, setSalesPipeline, addDeal, deleteDeal,
-        projectPipeline, setProjectPipeline, addProject, deleteProjectTask,
-        tasks, setTasks, addTask, deleteTask
+    <AppContext.Provider value={{
+      clients, setClients, addClient, deleteClient,
+      salesPipeline, setSalesPipeline, addDeal, deleteDeal,
+      projectPipeline, setProjectPipeline, addProject, deleteProjectTask,
+      tasks, setTasks, addTask, deleteTask
     }}>
       {children}
     </AppContext.Provider>
