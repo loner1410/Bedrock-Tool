@@ -1,11 +1,32 @@
+
+'use client';
+
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { PageHeader } from '@/components/page-header';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { useToast } from '@/hooks/use-toast';
+
 
 type Deal = {
   id: string;
@@ -19,11 +40,13 @@ type Deal = {
   };
 };
 
-const salesPipeline: {
+type SalesPipelineColumn = {
   id: string;
   title: string;
   deals: Deal[];
-}[] = [
+};
+
+const initialSalesPipeline: SalesPipelineColumn[] = [
   {
     id: 'new-lead',
     title: 'New Lead',
@@ -61,6 +84,12 @@ const salesPipeline: {
   },
 ];
 
+const dealSchema = z.object({
+  title: z.string().min(3, { message: "Title must be at least 3 characters." }),
+  company: z.string().min(2, { message: "Company must be at least 2 characters." }),
+  value: z.coerce.number().positive({ message: "Value must be a positive number." }),
+  contactName: z.string().min(2, { message: "Contact name must be at least 2 characters." }),
+});
 
 function SalesDealCard({ deal }: { deal: Deal }) {
   return (
@@ -101,15 +130,136 @@ function SalesDealCard({ deal }: { deal: Deal }) {
   );
 }
 
+function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const form = useForm<z.infer<typeof dealSchema>>({
+    resolver: zodResolver(dealSchema),
+    defaultValues: {
+      title: "",
+      company: "",
+      value: 0,
+      contactName: "",
+    },
+  });
 
-export default function SalesKanbanPage() {
+  function onSubmit(values: z.infer<typeof dealSchema>) {
+    const newDeal: Deal = {
+      id: `d${Math.random().toString(36).substr(2, 9)}`,
+      ...values,
+      contact: {
+        name: values.contactName,
+        avatarUrl: 'https://placehold.co/40x40.png',
+        fallback: values.contactName.substring(0, 2).toUpperCase(),
+      },
+    };
+    onDealAdd(newDeal);
+    setOpen(false);
+    form.reset();
+    toast({
+      title: "Deal Added",
+      description: `${values.title} has been added to the pipeline.`,
+    })
+  }
+
   return (
-    <>
-      <PageHeader title="Sales Pipeline">
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
         <Button>
           <PlusCircle />
           <span>Add Deal</span>
         </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Add New Deal</DialogTitle>
+          <DialogDescription>
+            Enter the details of the new deal to add it to your sales pipeline.
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Deal Title</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Website Redesign" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="company"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Company Name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Innovate Inc." {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="value"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Value ($)</FormLabel>
+                  <FormControl>
+                    <Input type="number" placeholder="e.g., 25000" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
+              name="contactName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Contact Name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Alice Johnson" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit">Add Deal</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+
+export default function SalesKanbanPage() {
+  const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>(initialSalesPipeline);
+
+  const handleDealAdd = (deal: Deal) => {
+    setSalesPipeline((prevPipeline) => {
+      const newPipeline = [...prevPipeline];
+      const newLeadColumn = newPipeline.find(col => col.id === 'new-lead');
+      if (newLeadColumn) {
+        newLeadColumn.deals.unshift(deal);
+      }
+      return newPipeline;
+    });
+  };
+
+  return (
+    <>
+      <PageHeader title="Sales Pipeline">
+        <AddDealDialog onDealAdd={handleDealAdd} />
       </PageHeader>
       <KanbanBoard>
         {salesPipeline.map((column) => (
