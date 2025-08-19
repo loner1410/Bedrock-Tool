@@ -2,7 +2,6 @@
 'use client';
 
 import { MoreHorizontal, PlusCircle, Building, Globe, MapPin, Users as UsersIcon } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -25,55 +24,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAppContext } from '@/context/app-context';
+import { Client } from '@/lib/types';
 
-type Client = {
-  id: string;
-  companyName: string;
-  industry: string;
-  city: string;
-  website: string;
-  companySize: string;
-  mainOfficeAddress: string;
-};
-
-const initialClients: Client[] = [
-  {
-    id: 'CLI-001',
-    companyName: 'Innovate Inc.',
-    industry: 'Technology',
-    city: 'San Francisco',
-    website: 'innovate.com',
-    companySize: '50-200',
-    mainOfficeAddress: '123 Market St, San Francisco, CA 94103',
-  },
-  {
-    id: 'CLI-002',
-    companyName: 'Tech Solutions',
-    industry: 'Software Development',
-    city: 'New York',
-    website: 'techsolutions.dev',
-    companySize: '201-500',
-    mainOfficeAddress: '456 Tech Ave, New York, NY 10001',
-  },
-  {
-    id: 'CLI-003',
-    companyName: 'Data Systems',
-    industry: 'Data Analytics',
-    city: 'Austin',
-    website: 'datasys.io',
-    companySize: '10-49',
-    mainOfficeAddress: '789 Data Dr, Austin, TX 78701',
-  },
-  {
-    id: 'CLI-004',
-    companyName: 'Growth Co.',
-    industry: 'Marketing',
-    city: 'Chicago',
-    website: 'growth.co',
-    companySize: '1-9',
-    mainOfficeAddress: '101 Growth Blvd, Chicago, IL 60601',
-  },
-];
 
 const clientSchema = z.object({
   companyName: z.string().min(2, { message: 'Company name must be at least 2 characters.' }),
@@ -230,11 +183,11 @@ function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Client) => voi
 }
 
 export default function ClientsPage() {
-  const [clients, setClients] = useState<Client[]>(initialClients);
+  const { clients, addClient } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (client: Client) => {
-    setClients((prevClients) => [client, ...prevClients]);
+    addClient(client);
   };
 
   const handleViewContacts = () => {

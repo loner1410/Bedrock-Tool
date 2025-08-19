@@ -27,72 +27,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useToast } from '@/hooks/use-toast';
 import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
 import { Textarea } from '@/components/ui/textarea';
+import { useAppContext } from '@/context/app-context';
+import { Deal, SalesPipelineColumn } from '@/lib/types';
 
-
-type Deal = {
-  id: string;
-  title: string;
-  companyName: string;
-  value: number;
-  pocName: string;
-  industry: string;
-  city: string;
-  phoneNumber: string;
-  intent: string;
-  contact: {
-    name: string;
-    avatarUrl: string;
-    fallback: string;
-  };
-};
-
-type SalesPipelineColumn = {
-  id: string;
-  title: string;
-  deals: Deal[];
-};
-
-const initialSalesPipeline: SalesPipelineColumn[] = [
-  {
-    id: 'proposal-sent',
-    title: 'Proposal Sent',
-    deals: [
-      { id: 'd1', title: 'Website Redesign', companyName: 'Innovate Inc.', value: 25000, pocName: 'Alice Johnson', industry: 'Technology', city: 'San Francisco', phoneNumber: '123-456-7890', intent: 'New website launch', contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
-      { id: 'd2', title: 'Mobile App Development', companyName: 'Tech Solutions', value: 45000, pocName: 'Bob Williams', industry: 'Software', city: 'New York', phoneNumber: '234-567-8901', intent: 'Expand mobile presence', contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
-    ],
-  },
-  {
-    id: 'meet-scheduled',
-    title: 'Meet Scheduled',
-    deals: [
-      { id: 'd3', title: 'Cloud Migration', companyName: 'Data Systems', value: 35000, pocName: 'Charlie Brown', industry: 'Data Analytics', city: 'Austin', phoneNumber: '345-678-9012', intent: 'Improve data infrastructure', contact: { name: 'Charlie Brown', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'CB' } },
-    ],
-  },
-  {
-    id: 'proposal-development',
-    title: 'Proposal Development',
-    deals: [
-      { id: 'd4', title: 'SEO & Marketing Campaign', companyName: 'Growth Co.', value: 15000, pocName: 'Diana Prince', industry: 'Marketing', city: 'Chicago', phoneNumber: '456-789-0123', intent: 'Increase online visibility', contact: { name: 'Diana Prince', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'DP' } },
-    ],
-  },
-  {
-    id: 'negotiation',
-    title: 'Negotiation',
-    deals: [
-      { id: 'd5', title: 'E-commerce Platform', companyName: 'Global Mart', value: 60000, pocName: 'Eve Adams', industry: 'Retail', city: 'Los Angeles', phoneNumber: '567-890-1234', intent: 'Launch online store', contact: { name: 'Eve Adams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'EA' } },
-    ],
-  },
-  {
-    id: 'closed-won',
-    title: 'Closed Won',
-    deals: [],
-  },
-  {
-    id: 'closed-lost',
-    title: 'Closed Lost',
-    deals: [],
-  },
-];
 
 const dealSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
@@ -166,6 +103,9 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
       id: `d${Math.random().toString(36).substr(2, 9)}`,
       ...values,
       intent: values.intent || '',
+      website: `${values.companyName.toLowerCase().replace(/\s/g, '')}.com`,
+      companySize: '10-49',
+      mainOfficeAddress: `${values.city}, USA`,
       contact: {
         name: values.pocName,
         avatarUrl: 'https://placehold.co/40x40.png',
@@ -198,6 +138,19 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Deal Title</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Website Redesign" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField
               control={form.control}
               name="companyName"
@@ -301,9 +254,9 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
   )
 }
 
-
 export default function SalesKanbanPage() {
-  const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>(initialSalesPipeline);
+  const { salesPipeline, setSalesPipeline, addClient, addProject } = useAppContext();
+  const { toast } = useToast();
 
   const handleDealAdd = (deal: Deal) => {
     setSalesPipeline((prevPipeline) => {
@@ -318,10 +271,7 @@ export default function SalesKanbanPage() {
 
   const onDragEnd = (result: DropResult) => {
     const { source, destination } = result;
-
-    if (!destination) {
-      return;
-    }
+    if (!destination) return;
 
     const sourceColIndex = salesPipeline.findIndex(col => col.id === source.droppableId);
     const destColIndex = salesPipeline.findIndex(col => col.id === destination.droppableId);
@@ -329,32 +279,51 @@ export default function SalesKanbanPage() {
     const destCol = salesPipeline[destColIndex];
 
     const sourceDeals = [...sourceCol.deals];
-    const [removed] = sourceDeals.splice(source.index, 1);
-
+    const [movedDeal] = sourceDeals.splice(source.index, 1);
     const newPipeline = [...salesPipeline];
 
     if (source.droppableId === destination.droppableId) {
-      sourceDeals.splice(destination.index, 0, removed);
-      const newCol = {
-        ...sourceCol,
-        deals: sourceDeals,
-      };
+      sourceDeals.splice(destination.index, 0, movedDeal);
+      const newCol = { ...sourceCol, deals: sourceDeals };
       newPipeline[sourceColIndex] = newCol;
       setSalesPipeline(newPipeline);
     } else {
       const destDeals = [...destCol.deals];
-      destDeals.splice(destination.index, 0, removed);
-      const newSourceCol = {
-        ...sourceCol,
-        deals: sourceDeals,
-      };
-      const newDestCol = {
-        ...destCol,
-        deals: destDeals,
-      };
+      destDeals.splice(destination.index, 0, movedDeal);
+      const newSourceCol = { ...sourceCol, deals: sourceDeals };
+      const newDestCol = { ...destCol, deals: destDeals };
       newPipeline[sourceColIndex] = newSourceCol;
       newPipeline[destColIndex] = newDestCol;
       setSalesPipeline(newPipeline);
+      
+      if (destination.droppableId === 'closed-won') {
+        const newClient = {
+          id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+          companyName: movedDeal.companyName,
+          industry: movedDeal.industry,
+          city: movedDeal.city,
+          website: movedDeal.website,
+          companySize: movedDeal.companySize,
+          mainOfficeAddress: movedDeal.mainOfficeAddress,
+        };
+        addClient(newClient);
+
+        const newProject = {
+            id: `p${Math.random().toString(36).substr(2, 9)}`,
+            title: `New Project for ${movedDeal.companyName}`,
+            dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
+            assignees: [],
+            subtasks: [],
+            comments: 0,
+            attachments: 0,
+        };
+        addProject(newProject);
+        
+        toast({
+            title: "Deal Won!",
+            description: `Client "${newClient.companyName}" and a new project have been created.`,
+        });
+      }
     }
   };
 

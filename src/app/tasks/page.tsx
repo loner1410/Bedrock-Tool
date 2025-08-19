@@ -26,85 +26,9 @@ import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
+import { useAppContext } from '@/context/app-context';
+import { Task, Priority, Status } from '@/lib/types';
 
-type Priority = 'High' | 'Medium' | 'Low';
-type Status = 'To Do' | 'In Progress' | 'Done';
-
-type Task = {
-  id: string;
-  title: string;
-  assignee: {
-    name: string;
-    avatarUrl: string;
-    fallback: string;
-  };
-  dueDate: Date;
-  priority: Priority;
-  status: Status;
-};
-
-const initialTasks: Task[] = [
-  {
-    id: 'TASK-001',
-    title: 'Update Q3 financial report',
-    assignee: {
-      name: 'Alice Johnson',
-      avatarUrl: 'https://placehold.co/40x40.png',
-      fallback: 'AJ',
-    },
-    dueDate: new Date('2024-08-15'),
-    priority: 'High',
-    status: 'In Progress',
-  },
-  {
-    id: 'TASK-002',
-    title: 'Plan company offsite event',
-    assignee: {
-      name: 'Bob Williams',
-      avatarUrl: 'https://placehold.co/40x40.png',
-      fallback: 'BW',
-    },
-    dueDate: new Date('2024-09-01'),
-    priority: 'Medium',
-    status: 'To Do',
-  },
-  {
-    id: 'TASK-003',
-    title: 'Onboard new marketing intern',
-    assignee: {
-      name: 'Charlie Brown',
-      avatarUrl: 'https://placehold.co/40x40.png',
-      fallback: 'CB',
-    },
-    dueDate: new Date('2024-08-10'),
-    priority: 'High',
-    status: 'Done',
-  },
-  {
-    id: 'TASK-004',
-    title: 'Review and approve new website copy',
-    assignee: {
-      name: 'Diana Prince',
-      avatarUrl: 'https://placehold.co/40x40.png',
-      fallback: 'DP',
-    },
-    dueDate: new Date('2024-08-12'),
-    priority: 'Medium',
-    status: 'In Progress',
-  },
-  {
-    id: 'TASK-005',
-    title: 'Fix login bug on mobile app',
-    assignee: {
-      name: 'Eve Adams',
-      avatarUrl: 'https://placehold.co/40x40.png',
-      fallback: 'EA',
-    },
-    dueDate: new Date('2024-08-08'),
-    priority: 'Low',
-    status: 'To Do',
-  },
-];
 
 const priorityClasses: Record<Priority, string> = {
   High: 'border-red-500/50 bg-red-500/20 text-red-700 dark:text-red-300 dark:bg-red-500/10 dark:border-red-500/30',
@@ -175,7 +99,7 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUp
 }
 
 export default function InternalTasksPage() {
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const { tasks, setTasks } = useAppContext();
 
   const handleTaskUpdate = (updatedTask: Task) => {
     setTasks((prevTasks) => prevTasks.map((task) => (task.id === updatedTask.id ? updatedTask : task)));

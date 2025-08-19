@@ -29,65 +29,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useAppContext } from '@/context/app-context';
+import { ProjectTask, ProjectPipelineColumn } from '@/lib/types';
 
-
-type Subtask = { id: string; title: string; completed: boolean };
-type ProjectTask = {
-  id: string;
-  title: string;
-  dueDate: Date;
-  assignees: { avatarUrl: string; fallback: string; name: string }[];
-  subtasks: Subtask[];
-  comments: number;
-  attachments: number;
-};
-
-type ProjectPipelineColumn = {
-  id: string;
-  title: string;
-  tasks: ProjectTask[];
-};
-
-const initialProjectPipeline: ProjectPipelineColumn[] = [
-  {
-    id: 'scoping',
-    title: 'Scoping',
-    tasks: [
-      { id: 'p1', title: 'Define project scope for Innovate Inc.', dueDate: new Date('2024-08-15'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'DP', name: 'Diana' }], subtasks: [], comments: 0, attachments: 0 },
-    ],
-  },
-  {
-    id: 'planning',
-    title: 'Planning',
-    tasks: [
-      { id: 'p2', title: 'Break down milestones for Tech Solutions', dueDate: new Date('2024-08-20'), assignees: [], subtasks: [{id: 's1', title: 'API endpoints', completed: false}, {id: 's2', title: 'UI components', completed: false}], comments: 2, attachments: 1 },
-    ],
-  },
-  {
-    id: 'executing',
-    title: 'Executing',
-    tasks: [
-      { id: 'p3', title: 'Build API for Data Systems integration', dueDate: new Date('2024-08-10'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'CB', name: 'Charlie' }, { avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ', name: 'Alice' }], subtasks: [{id: 's3', title: 'Schema design', completed: true}, {id: 's4', title: 'Endpoint implementation', completed: true}, {id: 's5', title: 'Testing', completed: false}], comments: 5, attachments: 3 },
-    ],
-  },
-  {
-    id: 'pending-qc',
-    title: 'Pending QC',
-    tasks: [],
-  },
-  {
-    id: 'closing',
-    title: 'Closing',
-    tasks: [
-        { id: 'p4', title: 'Prepare "before and after" report for Growth Co.', dueDate: new Date('2024-08-05'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW', name: 'Bob' }], subtasks: [{id: 's6', title: 'Copywriting', completed: true}, {id: 's7', title: 'Design mockups', completed: true}], comments: 1, attachments: 2 },
-    ],
-  },
-  {
-    id: 'completed',
-    title: 'Completed',
-    tasks: [],
-  },
-];
 
 const taskSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
@@ -290,17 +234,10 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
 
 
 export default function ProjectsKanbanPage() {
-  const [projectPipeline, setProjectPipeline] = useState<ProjectPipelineColumn[]>(initialProjectPipeline);
+  const { projectPipeline, setProjectPipeline, addProject } = useAppContext();
 
   const handleTaskAdd = (task: ProjectTask) => {
-    setProjectPipeline((prevPipeline) => {
-      const newPipeline = [...prevPipeline];
-      const backlogColumn = newPipeline.find(col => col.id === 'scoping');
-      if (backlogColumn) {
-        backlogColumn.tasks.unshift(task);
-      }
-      return newPipeline;
-    });
+    addProject(task);
   };
   
   const handleTaskUpdate = (updatedTask: ProjectTask) => {
