@@ -3,7 +3,7 @@
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, query } from 'firebase/firestore';
+import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
 
 // Initial Data
@@ -63,14 +63,16 @@ const serializeDates = (data: any): any => {
         return data;
     }
     if (data instanceof Date) {
-        return data; // Firestore handles Date objects natively
+        return data;
     }
     if (Array.isArray(data)) {
         return data.map(serializeDates);
     }
     const newData: { [key: string]: any } = {};
     for (const key in data) {
-        newData[key] = serializeDates(data[key]);
+        if (data.hasOwnProperty(key)) {
+            newData[key] = serializeDates(data[key]);
+        }
     }
     return newData;
 };
@@ -79,7 +81,8 @@ const deserializeDates = (data: any): any => {
     if (data === null || typeof data !== 'object') {
         return data;
     }
-    if (data.toDate && typeof data.toDate === 'function') { // Check for Firestore Timestamp
+    // Check for Firestore Timestamp object structure
+    if (data.seconds !== undefined && data.nanoseconds !== undefined && typeof data.toDate === 'function') {
         return data.toDate();
     }
     if (Array.isArray(data)) {
@@ -87,7 +90,9 @@ const deserializeDates = (data: any): any => {
     }
     const newData: { [key: string]: any } = {};
     for (const key in data) {
-        newData[key] = deserializeDates(data[key]);
+        if (data.hasOwnProperty(key)) {
+            newData[key] = deserializeDates(data[key]);
+        }
     }
     return newData;
 };
@@ -119,6 +124,7 @@ const seedInitialData = async () => {
   const clientsSnapshot = await getDocs(clientsCollection);
   if (clientsSnapshot.empty) {
     const batch = writeBatch(db);
+    
     initialClients.forEach(client => {
       const docRef = doc(clientsCollection, client.id);
       batch.set(docRef, serializeDates(client));
@@ -127,8 +133,9 @@ const seedInitialData = async () => {
     const salesPipelineCollection = collection(db, 'salesPipeline');
     for (const column of initialSalesPipeline) {
         const docRef = doc(salesPipelineCollection, column.id);
-        batch.set(docRef, { id: column.id, title: column.title }); 
-        for (const deal of column.deals) {
+        const { deals, ...columnData } = column;
+        batch.set(docRef, columnData); 
+        for (const deal of deals) {
             const dealRef = doc(collection(db, 'salesPipeline', column.id, 'deals'), deal.id);
             batch.set(dealRef, serializeDates(deal));
         }
@@ -137,8 +144,9 @@ const seedInitialData = async () => {
     const projectPipelineCollection = collection(db, 'projectPipeline');
     for (const column of initialProjectPipeline) {
         const docRef = doc(projectPipelineCollection, column.id);
-        batch.set(docRef, { id: column.id, title: column.title });
-        for (const task of column.tasks) {
+        const { tasks, ...columnData } = column;
+        batch.set(docRef, columnData);
+        for (const task of tasks) {
             const taskRef = doc(collection(db, 'projectPipeline', column.id, 'tasks'), task.id);
             batch.set(taskRef, serializeDates(task));
         }
@@ -151,7 +159,6 @@ const seedInitialData = async () => {
     });
 
     await batch.commit();
-    console.log("Initial data seeded to Firestore.");
   }
 };
 
@@ -183,7 +190,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         'negotiation', 'closed-won', 'closed-lost'
       ].map(id => {
         const found = pipelineData.find(col => col.id === id);
-        return found || initialSalesPipeline.find(col => col.id === id)!;
+        const initial = initialSalesPipeline.find(col => col.id === id);
+        return found || { id: initial!.id, title: initial!.title, deals: [] };
       }).filter(Boolean) as SalesPipelineColumn[];
       _setSalesPipeline(orderedSalesPipeline);
     });
@@ -201,7 +209,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         'pending-qc', 'closing', 'completed'
       ].map(id => {
         const found = pipelineData.find(col => col.id === id);
-        return found || initialProjectPipeline.find(col => col.id === id)!;
+        const initial = initialProjectPipeline.find(col => col.id === id);
+        return found || { id: initial!.id, title: initial!.title, tasks: [] };
        }).filter(Boolean) as ProjectPipelineColumn[];
       _setProjectPipeline(orderedProjectPipeline);
     });
@@ -213,10 +222,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
     return () => {
       unsubscribeClients();
-      // onSnapshot returns a function, so we call it to unsubscribe.
-      // @ts-ignore
       unsubscribeSales();
-      // @ts-ignore
       unsubscribeProjects();
       unsubscribeTasks();
     };
@@ -246,14 +252,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const setSalesPipeline = async (pipeline: SalesPipelineColumn[]) => {
     const batch = writeBatch(db);
     for (const column of pipeline) {
+      const { deals, ...columnData } = column;
       const columnRef = doc(db, 'salesPipeline', column.id);
-      batch.set(columnRef, { id: column.id, title: column.title });
+      batch.set(columnRef, columnData);
       
       const dealsCollectionRef = collection(db, 'salesPipeline', column.id, 'deals');
       const existingDealsSnapshot = await getDocs(dealsCollectionRef);
       existingDealsSnapshot.docs.forEach(dealDoc => batch.delete(dealDoc.ref));
       
-      for (const deal of column.deals) {
+      for (const deal of deals) {
         const dealRef = doc(dealsCollectionRef, deal.id);
         batch.set(dealRef, serializeDates(deal));
       }
@@ -281,14 +288,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const setProjectPipeline = async (pipeline: ProjectPipelineColumn[]) => {
     const batch = writeBatch(db);
     for (const column of pipeline) {
+      const { tasks, ...columnData } = column;
       const columnRef = doc(db, 'projectPipeline', column.id);
-      batch.set(columnRef, { id: column.id, title: column.title });
+      batch.set(columnRef, columnData);
       
       const tasksCollectionRef = collection(db, 'projectPipeline', column.id, 'tasks');
       const existingTasksSnapshot = await getDocs(tasksCollectionRef);
       existingTasksSnapshot.docs.forEach(taskDoc => batch.delete(taskDoc.ref));
       
-      for (const task of column.tasks) {
+      for (const task of tasks) {
         const taskRef = doc(tasksCollectionRef, task.id);
         batch.set(taskRef, serializeDates(task));
       }
@@ -297,11 +305,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addProject = async (project: ProjectTask) => {
-    const pipeline = [...projectPipeline];
-    const scopingColumn = pipeline.find(col => col.id === 'scoping');
+    const newPipeline = projectPipeline.map(c => ({...c}));
+    const scopingColumn = newPipeline.find(col => col.id === 'scoping');
     if (scopingColumn) {
-      scopingColumn.tasks.unshift(project);
-      await setProjectPipeline(pipeline);
+      scopingColumn.tasks = [project, ...scopingColumn.tasks];
+      await setProjectPipeline(newPipeline);
     }
   };
 
