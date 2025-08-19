@@ -139,7 +139,7 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, o
 }
 
 
-function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, onTaskDelete, ...props }: { task: ProjectTask, onSubtaskToggle: (taskId: string, subtaskId: string) => void, onTaskUpdate: (task: ProjectTask) => void, onTaskDelete: (taskId: string) => void, [key: string]: any }) {
+function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTaskDelete, ...props }: { task: ProjectTask, columnId: string, onSubtaskToggle: (taskId: string, subtaskId: string) => void, onTaskUpdate: (task: ProjectTask) => void, onTaskDelete: (taskId: string, columnId: string) => void, [key: string]: any }) {
   const completedSubtasks = task.subtasks.filter((st) => st.completed).length;
   const progress = task.subtasks.length > 0 ? (completedSubtasks / task.subtasks.length) * 100 : 0;
 
@@ -158,7 +158,7 @@ function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, onTaskDelete, ..
               <EditTaskDialog task={task} onTaskUpdate={onTaskUpdate}>
                 <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
               </EditTaskDialog>
-              <DropdownMenuItem className="text-destructive" onSelect={() => onTaskDelete(task.id)}>Delete</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onSelect={() => onTaskDelete(task.id, columnId)}>Delete</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -309,8 +309,8 @@ export default function ProjectsKanbanPage() {
     );
   };
 
-  const handleTaskDelete = (taskId: string) => {
-    deleteProjectTask(taskId);
+  const handleTaskDelete = (taskId: string, columnId: string) => {
+    deleteProjectTask(taskId, columnId);
     toast({
         title: "Task Deleted",
         description: "The project task has been removed.",
@@ -408,7 +408,7 @@ export default function ProjectsKanbanPage() {
                             {...provided.draggableProps}
                             {...provided.dragHandleProps}
                           >
-                            <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} onTaskDelete={handleTaskDelete} />
+                            <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} onTaskDelete={handleTaskDelete} />
                           </div>
                         )}
                       </Draggable>

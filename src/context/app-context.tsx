@@ -107,11 +107,11 @@ interface AppContextType {
   salesPipeline: SalesPipelineColumn[];
   setSalesPipeline: (pipeline: SalesPipelineColumn[]) => Promise<void>;
   addDeal: (deal: Deal) => Promise<void>;
-  deleteDeal: (dealId: string) => Promise<void>;
+  deleteDeal: (dealId: string, columnId: string) => Promise<void>;
   projectPipeline: ProjectPipelineColumn[];
   setProjectPipeline: (pipeline: ProjectPipelineColumn[]) => Promise<void>;
   addProject: (project: ProjectTask) => Promise<void>;
-  deleteProjectTask: (taskId: string) => Promise<void>;
+  deleteProjectTask: (taskId: string, columnId: string) => Promise<void>;
   tasks: Task[];
   setTasks: (tasks: Task[]) => Promise<void>;
   addTask: (task: Task) => Promise<void>;
@@ -270,14 +270,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     await setDoc(dealRef, serializeDates(deal));
   };
 
-  const deleteDeal = async (dealId: string) => {
-    for (const column of salesPipeline) {
-      const dealDocRef = doc(db, 'salesPipeline', column.id, 'deals', dealId);
-      const docSnap = await getDoc(dealDocRef);
-      if (docSnap.exists()) {
-        await deleteDoc(dealDocRef);
-        return; 
-      }
+  const deleteDeal = async (dealId: string, columnId: string) => {
+    try {
+      const dealDocRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
+      await deleteDoc(dealDocRef);
+    } catch (error) {
+      console.error("Error deleting deal: ", error);
     }
   };
   
@@ -305,14 +303,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     await setDoc(projectRef, serializeDates(project));
   };
 
-  const deleteProjectTask = async (taskId: string) => {
-    for (const column of projectPipeline) {
-        const taskDocRef = doc(db, 'projectPipeline', column.id, 'tasks', taskId);
-        const docSnap = await getDoc(taskDocRef);
-        if (docSnap.exists()) {
-          await deleteDoc(taskDocRef);
-          return;
-        }
+  const deleteProjectTask = async (taskId: string, columnId: string) => {
+    try {
+        const taskDocRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
+        await deleteDoc(taskDocRef);
+    } catch (error) {
+        console.error("Error deleting project task: ", error);
     }
   };
   

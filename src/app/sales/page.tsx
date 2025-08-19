@@ -146,7 +146,7 @@ function EditDealDialog({ deal, onDealUpdate, children }: { deal: Deal, onDealUp
     );
   }
 
-function SalesDealCard({ deal, onDealUpdate, onDealDelete, ...props }: { deal: Deal, onDealUpdate: (deal: Deal) => void, onDealDelete: (dealId: string) => void, [key: string]: any }) {
+function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }: { deal: Deal, columnId: string, onDealUpdate: (deal: Deal) => void, onDealDelete: (dealId: string, columnId: string) => void, [key: string]: any }) {
   return (
     <Card {...props}>
       <CardHeader className="p-4">
@@ -163,7 +163,7 @@ function SalesDealCard({ deal, onDealUpdate, onDealDelete, ...props }: { deal: D
                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
               </EditDealDialog>
               <DropdownMenuItem>Archive</DropdownMenuItem>
-              <DropdownMenuItem className="text-destructive" onSelect={() => onDealDelete(deal.id)}>Delete</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onSelect={() => onDealDelete(deal.id, columnId)}>Delete</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -398,8 +398,8 @@ export default function SalesKanbanPage() {
     setSalesPipeline(newPipeline);
   };
 
-  const handleDealDelete = (dealId: string) => {
-    deleteDeal(dealId);
+  const handleDealDelete = (dealId: string, columnId: string) => {
+    deleteDeal(dealId, columnId);
     toast({
       title: 'Deal Deleted',
       description: 'The deal has been removed from the pipeline.',
@@ -493,7 +493,7 @@ export default function SalesKanbanPage() {
                             {...provided.draggableProps}
                             {...provided.dragHandleProps}
                           >
-                            <SalesDealCard deal={deal} onDealUpdate={handleDealUpdate} onDealDelete={handleDealDelete} />
+                            <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={handleDealUpdate} onDealDelete={handleDealDelete} />
                           </div>
                         )}
                       </Draggable>
