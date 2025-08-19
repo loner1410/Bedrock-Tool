@@ -69,6 +69,11 @@ const initialProjectPipeline: ProjectPipelineColumn[] = [
     ],
   },
   {
+    id: 'pending-qc',
+    title: 'Pending QC',
+    tasks: [],
+  },
+  {
     id: 'closing',
     title: 'Closing',
     tasks: [
