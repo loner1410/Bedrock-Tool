@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { PageHeader } from '@/components/page-header';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -375,28 +375,17 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, setSalesPipeline, clients, addClient, addDeal, addProject, deleteDeal } = useAppContext();
+  const { salesPipeline, setSalesPipeline, addClient, addDeal, addProject, deleteDeal } = useAppContext();
   const { toast } = useToast();
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
 
   const handleDealAdd = (deal: Deal) => {
     addDeal(deal);
-
-    if (!clients.some(c => c.companyName === deal.companyName)) {
-        const newClient: Client = {
-            id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
-            companyName: deal.companyName,
-            industry: deal.industry,
-            city: deal.city,
-            website: deal.website,
-            companySize: deal.companySize,
-            mainOfficeAddress: deal.mainOfficeAddress,
-        };
-        addClient(newClient);
-        toast({
-            title: "New Client Created",
-            description: `${deal.companyName} has been added to your CRM.`
-        });
-    }
   };
 
   const handleDealUpdate = (updatedDeal: Deal) => {
@@ -445,18 +434,16 @@ export default function SalesKanbanPage() {
       setSalesPipeline(newPipeline);
       
       if (destination.droppableId === 'closed-won') {
-        if (!clients.some(c => c.companyName === movedDeal.companyName)) {
-            const newClient = {
-                id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
-                companyName: movedDeal.companyName,
-                industry: movedDeal.industry,
-                city: movedDeal.city,
-                website: movedDeal.website,
-                companySize: movedDeal.companySize,
-                mainOfficeAddress: movedDeal.mainOfficeAddress,
-            };
-            addClient(newClient);
-        }
+          const newClient: Client = {
+              id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+              companyName: movedDeal.companyName,
+              industry: movedDeal.industry,
+              city: movedDeal.city,
+              website: movedDeal.website,
+              companySize: movedDeal.companySize,
+              mainOfficeAddress: movedDeal.mainOfficeAddress,
+          };
+          addClient(newClient);
 
         const newProject = {
             id: `p${Math.random().toString(36).substr(2, 9)}`,
@@ -486,37 +473,45 @@ export default function SalesKanbanPage() {
       <PageHeader title="Sales Pipeline">
         <AddDealDialog onDealAdd={handleDealAdd} />
       </PageHeader>
-      <DragDropContext onDragEnd={onDragEnd}>
+      {isClient ? (
+        <DragDropContext onDragEnd={onDragEnd}>
+          <KanbanBoard>
+            {salesPipeline.map((column) => (
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
+                {(provided) => (
+                  <KanbanColumn
+                    ref={provided.innerRef}
+                    {...provided.droppableProps}
+                    title={column.title}
+                    count={column.deals.length}
+                  >
+                    {column.deals.map((deal, index) => (
+                      <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                        {(provided) => (
+                          <div
+                            ref={provided.innerRef}
+                            {...provided.draggableProps}
+                            {...provided.dragHandleProps}
+                          >
+                            <SalesDealCard deal={deal} onDealUpdate={handleDealUpdate} onDealDelete={handleDealDelete} />
+                          </div>
+                        )}
+                      </Draggable>
+                    ))}
+                    {provided.placeholder}
+                  </KanbanColumn>
+                )}
+              </Droppable>
+            ))}
+          </KanbanBoard>
+        </DragDropContext>
+      ) : (
         <KanbanBoard>
           {salesPipeline.map((column) => (
-            <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
-              {(provided) => (
-                <KanbanColumn
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  title={column.title}
-                  count={column.deals.length}
-                >
-                  {column.deals.map((deal, index) => (
-                    <Draggable key={deal.id} draggableId={deal.id} index={index}>
-                      {(provided) => (
-                        <div
-                          ref={provided.innerRef}
-                          {...provided.draggableProps}
-                          {...provided.dragHandleProps}
-                        >
-                          <SalesDealCard deal={deal} onDealUpdate={handleDealUpdate} onDealDelete={handleDealDelete} />
-                        </div>
-                      )}
-                    </Draggable>
-                  ))}
-                  {provided.placeholder}
-                </KanbanColumn>
-              )}
-            </Droppable>
+            <KanbanColumn key={column.id} title={column.title} count={0} />
           ))}
         </KanbanBoard>
-      </DragDropContext>
+      )}
     </>
   );
 }

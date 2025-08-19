@@ -11,7 +11,7 @@ import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { PageHeader } from '@/components/page-header';
 import { format } from 'date-fns';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
 import {
   Dialog,
@@ -288,6 +288,11 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
 export default function ProjectsKanbanPage() {
   const { projectPipeline, setProjectPipeline, addProject, deleteProjectTask } = useAppContext();
   const { toast } = useToast();
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   const handleTaskAdd = (task: ProjectTask) => {
     addProject(task);
@@ -383,37 +388,45 @@ export default function ProjectsKanbanPage() {
       <PageHeader title="Projects">
         <AddTaskDialog onTaskAdd={handleTaskAdd} />
       </PageHeader>
-      <DragDropContext onDragEnd={onDragEnd}>
+      {isClient ? (
+        <DragDropContext onDragEnd={onDragEnd}>
+          <KanbanBoard>
+            {projectPipeline.map((column) => (
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
+                {(provided) => (
+                  <KanbanColumn
+                    ref={provided.innerRef}
+                    {...provided.droppableProps}
+                    title={column.title}
+                    count={column.tasks.length}
+                  >
+                    {column.tasks.map((task, index) => (
+                      <Draggable key={task.id} draggableId={task.id} index={index}>
+                        {(provided) => (
+                          <div
+                            ref={provided.innerRef}
+                            {...provided.draggableProps}
+                            {...provided.dragHandleProps}
+                          >
+                            <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} onTaskDelete={handleTaskDelete} />
+                          </div>
+                        )}
+                      </Draggable>
+                    ))}
+                    {provided.placeholder}
+                  </KanbanColumn>
+                )}
+              </Droppable>
+            ))}
+          </KanbanBoard>
+        </DragDropContext>
+      ) : (
         <KanbanBoard>
           {projectPipeline.map((column) => (
-             <Droppable key={column.id} droppableId={column.id}>
-              {(provided) => (
-                <KanbanColumn
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  title={column.title}
-                  count={column.tasks.length}
-                >
-                  {column.tasks.map((task, index) => (
-                    <Draggable key={task.id} draggableId={task.id} index={index}>
-                      {(provided) => (
-                        <div
-                          ref={provided.innerRef}
-                          {...provided.draggableProps}
-                          {...provided.dragHandleProps}
-                        >
-                          <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} onTaskDelete={handleTaskDelete} />
-                        </div>
-                      )}
-                    </Draggable>
-                  ))}
-                  {provided.placeholder}
-                </KanbanColumn>
-              )}
-            </Droppable>
+            <KanbanColumn key={column.id} title={column.title} count={0} />
           ))}
         </KanbanBoard>
-      </DragDropContext>
+      )}
     </>
   );
 }
