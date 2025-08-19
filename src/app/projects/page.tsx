@@ -28,6 +28,8 @@ import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+
 
 type Subtask = { id: string; title: string; completed: boolean };
 type ProjectTask = {
@@ -91,14 +93,85 @@ const taskSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
 });
 
-function ProjectTaskCard({ task, onSubtaskToggle, ...props }: { task: ProjectTask, onSubtaskToggle: (taskId: string, subtaskId: string) => void, [key: string]: any }) {
+function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, onTaskUpdate: (task: ProjectTask) => void, children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const form = useForm<z.infer<typeof taskSchema>>({
+    resolver: zodResolver(taskSchema),
+    defaultValues: {
+      title: task.title,
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof taskSchema>) {
+    const updatedTask = { ...task, ...values };
+    onTaskUpdate(updatedTask);
+    setOpen(false);
+    toast({
+      title: "Task Updated",
+      description: `The task "${values.title}" has been updated.`,
+    });
+  }
+  
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{children}</DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Edit Task</DialogTitle>
+          <DialogDescription>
+            Update the details for this task.
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Task Title</FormLabel>
+                  <FormControl>
+                    <Textarea placeholder="e.g., Design new dashboard layout" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit">Save Changes</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+
+function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, ...props }: { task: ProjectTask, onSubtaskToggle: (taskId: string, subtaskId: string) => void, onTaskUpdate: (task: ProjectTask) => void, [key: string]: any }) {
   const completedSubtasks = task.subtasks.filter((st) => st.completed).length;
   const progress = task.subtasks.length > 0 ? (completedSubtasks / task.subtasks.length) * 100 : 0;
 
   return (
     <Card {...props}>
       <CardHeader className="p-4 pb-2">
-        <CardTitle className="text-base font-medium">{task.title}</CardTitle>
+        <div className="flex items-start justify-between">
+          <CardTitle className="text-base font-medium">{task.title}</CardTitle>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="w-6 h-6">
+                <MoreHorizontal className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <EditTaskDialog task={task} onTaskUpdate={onTaskUpdate}>
+                <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
+              </EditTaskDialog>
+              <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </CardHeader>
       <CardContent className="p-4 pt-2 space-y-4">
         {task.subtasks.length > 0 && (
@@ -229,6 +302,17 @@ export default function ProjectsKanbanPage() {
     });
   };
   
+  const handleTaskUpdate = (updatedTask: ProjectTask) => {
+    setProjectPipeline(prevPipeline => 
+      prevPipeline.map(column => ({
+        ...column,
+        tasks: column.tasks.map(task => 
+          task.id === updatedTask.id ? updatedTask : task
+        ),
+      }))
+    );
+  };
+
   const handleSubtaskToggle = (taskId: string, subtaskId: string) => {
     setProjectPipeline(prevPipeline => {
       const newPipeline = prevPipeline.map(column => ({
@@ -319,7 +403,7 @@ export default function ProjectsKanbanPage() {
                           {...provided.draggableProps}
                           {...provided.dragHandleProps}
                         >
-                          <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} />
+                          <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} />
                         </div>
                       )}
                     </Draggable>
