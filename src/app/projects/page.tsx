@@ -32,6 +32,7 @@ import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAppContext } from '@/context/app-context';
 import { ProjectTask, ProjectPipelineColumn, Subtask } from '@/lib/types';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 
 const taskSchema = z.object({
@@ -172,13 +173,18 @@ function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, ...props }: { ta
             <Progress value={progress} />
           </div>
         )}
-        {task.subtasks.slice(0, 2).map((subtask) => (
-          <div key={subtask.id} className="flex items-center gap-2">
-            <Checkbox id={subtask.id} checked={subtask.completed} onCheckedChange={() => onSubtaskToggle(task.id, subtask.id)} />
-            <label htmlFor={subtask.id} className={`text-sm ${subtask.completed ? 'line-through text-muted-foreground' : ''}`}>{subtask.title}</label>
-          </div>
-        ))}
-        {task.subtasks.length > 2 && <p className="text-xs text-muted-foreground">+{task.subtasks.length - 2} more subtasks</p>}
+        {task.subtasks.length > 0 && (
+          <ScrollArea className="h-24">
+            <div className="space-y-2 pr-4">
+              {task.subtasks.map((subtask) => (
+                <div key={subtask.id} className="flex items-center gap-2">
+                  <Checkbox id={`${task.id}-${subtask.id}`} checked={subtask.completed} onCheckedChange={() => onSubtaskToggle(task.id, subtask.id)} />
+                  <label htmlFor={`${task.id}-${subtask.id}`} className={`text-sm ${subtask.completed ? 'line-through text-muted-foreground' : ''}`}>{subtask.title}</label>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+        )}
       </CardContent>
       <CardFooter className="flex items-center justify-between p-4 pt-0">
         <div className="flex items-center gap-4 text-sm text-muted-foreground">
