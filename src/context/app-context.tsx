@@ -234,7 +234,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const addClient = async (clientData: Omit<Client, 'id'>) => {
-    const originalClients = [...clients];
+    const originalClients = JSON.parse(JSON.stringify(clients));
     const newId = `CLI-${Date.now()}`;
     const client: Client = { ...clientData, id: newId };
     setClients(prev => [...prev, client]);
@@ -327,8 +327,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         const dealRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
         batch.delete(dealRef);
 
-        const remainingDeals = column.deals;
-        remainingDeals.forEach((deal, index) => {
+        column.deals.forEach((deal, index) => {
             const docRef = doc(db, 'salesPipeline', columnId, 'deals', deal.id);
             batch.update(docRef, { order: index });
         });
@@ -340,82 +339,77 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
   
-  const reorderSalesPipeline = async (source: DropResult['source'], destination: DropResult['destination'], draggableId: string) => {
+ const reorderSalesPipeline = async (source: DropResult['source'], destination: DropResult['destination'], draggableId: string) => {
     if (!destination) return;
+
     const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
     const originalClients = JSON.parse(JSON.stringify(clients));
-    
+
+    // Optimistic UI update
     const newPipeline = JSON.parse(JSON.stringify(salesPipeline));
     const sourceCol = newPipeline.find((c: SalesPipelineColumn) => c.id === source.droppableId);
     const destCol = newPipeline.find((c: SalesPipelineColumn) => c.id === destination.droppableId);
     if (!sourceCol || !destCol) return;
+
     const [movedItem] = sourceCol.deals.splice(source.index, 1);
     destCol.deals.splice(destination.index, 0, movedItem);
     sourceCol.deals.forEach((deal: Deal, index: number) => deal.order = index);
     destCol.deals.forEach((deal: Deal, index: number) => deal.order = index);
     setSalesPipeline(newPipeline);
-    
+
     let wasClientAdded = false;
     if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
         const clientExists = clients.some(c => c.companyName === movedItem.companyName);
         if (!clientExists) {
-            const newId = `CLI-${Date.now()}`;
-            const newClient: Client = {
-                id: newId,
-                companyName: movedItem.companyName,
-                industry: movedItem.industry,
-                city: movedItem.city,
-                website: movedItem.website,
-                companySize: movedItem.companySize,
-                mainOfficeAddress: movedItem.mainOfficeAddress,
-            };
-            setClients(prev => [...prev, newClient]);
             wasClientAdded = true;
+            const newId = `CLI-${Date.now()}`;
+            const newClient: Client = { id: newId, companyName: movedItem.companyName, industry: movedItem.industry, city: movedItem.city, website: movedItem.website, companySize: movedItem.companySize, mainOfficeAddress: movedItem.mainOfficeAddress };
+            setClients(prev => [...prev, newClient]);
         }
     }
-    
+
     try {
         await runTransaction(db, async (transaction) => {
-            const sourceColRef = collection(db, 'salesPipeline', source.droppableId, 'deals');
-            const destColRef = collection(db, 'salesPipeline', destination.droppableId, 'deals');
-            
             if (source.droppableId === destination.droppableId) {
-                const q = query(sourceColRef, orderBy("order", "asc"));
+                const columnRef = collection(db, 'salesPipeline', source.droppableId, 'deals');
+                const q = query(columnRef, orderBy("order", "asc"));
                 const snapshot = await getDocs(q);
                 const deals = snapshot.docs.map(doc => doc.data() as Deal);
+                
                 const [moved] = deals.splice(source.index, 1);
                 deals.splice(destination.index, 0, moved);
 
                 deals.forEach((deal, index) => {
-                    const docRef = doc(sourceColRef, deal.id);
+                    const docRef = doc(columnRef, deal.id);
                     transaction.update(docRef, { order: index });
                 });
             } else {
-                const movedDealRef = doc(db, 'salesPipeline', source.droppableId, 'deals', draggableId);
+                const sourceColRef = collection(db, 'salesPipeline', source.droppableId, 'deals');
+                const destColRef = collection(db, 'salesPipeline', destination.droppableId, 'deals');
+                
+                const movedDealRef = doc(sourceColRef, draggableId);
                 const movedDealDoc = await transaction.get(movedDealRef);
                 if (!movedDealDoc.exists()) throw new Error("Document not found!");
                 const movedDealData = movedDealDoc.data() as Deal;
-
+                
                 transaction.delete(movedDealRef);
-                const newDealRef = doc(destColRef, draggableId);
-                transaction.set(newDealRef, { ...movedDealData, order: destination.index });
 
-                const sourceQuery = query(sourceColRef, orderBy("order", "asc"));
-                const sourceSnapshot = await getDocs(sourceQuery);
+                const qDest = query(destColRef, orderBy("order", "asc"));
+                const destSnapshot = await getDocs(qDest);
+                const destDeals = destSnapshot.docs.map(doc => doc.data() as Deal);
+                destDeals.splice(destination.index, 0, movedDealData);
+                
+                destDeals.forEach((deal, index) => {
+                    const docRef = doc(destColRef, deal.id);
+                    transaction.set(docRef, {...deal, order: index});
+                });
+                
+                const qSource = query(sourceColRef, orderBy("order", "asc"));
+                const sourceSnapshot = await getDocs(qSource);
                 sourceSnapshot.docs.forEach((doc, index) => {
                     transaction.update(doc.ref, { order: index });
                 });
-
-                const destQuery = query(destColRef, orderBy("order", "asc"));
-                const destSnapshot = await getDocs(destQuery);
-                const destDeals = destSnapshot.docs.map(d => d.data() as Deal).filter(d => d.id !== draggableId);
-                destDeals.splice(destination.index, 0, movedDealData);
-
-                destDeals.forEach((deal, index) => {
-                    const docRef = doc(destColRef, deal.id);
-                    transaction.update(docRef, { order: index });
-                });
-
+                
                 if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
                     const clientsRef = collection(db, "clients");
                     const q = query(clientsRef, where("companyName", "==", movedDealData.companyName));
@@ -424,42 +418,18 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                     if (existingClientSnapshot.empty) {
                         const newClientId = `CLI-${Date.now()}`;
                         const clientRef = doc(clientsRef, newClientId);
-                        transaction.set(clientRef, serializeDates({
-                            id: newClientId,
-                            companyName: movedDealData.companyName,
-                            industry: movedDealData.industry,
-                            city: movedDealData.city,
-                            website: movedDealData.website,
-                            companySize: movedDealData.companySize,
-                            mainOfficeAddress: movedDealData.mainOfficeAddress,
-                        }));
+                        transaction.set(clientRef, serializeDates({ id: newClientId, companyName: movedDealData.companyName, industry: movedDealData.industry, city: movedDealData.city, website: movedDealData.website, companySize: movedDealData.companySize, mainOfficeAddress: movedDealData.mainOfficeAddress }));
                     }
                     
                     const newProjectId = `PROJ-${Date.now()}`;
                     const projectRef = doc(db, 'projectPipeline', 'scoping', 'tasks', newProjectId);
-                    transaction.set(projectRef, serializeDates({
-                        id: newProjectId,
-                        order: 0, 
-                        title: `New Project for ${movedDealData.companyName}`,
-                        dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
-                        assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
-                        subtasks: [
-                            { id: `st1-${newProjectId}`, title: 'Define project scope', completed: false },
-                            { id: `st2-${newProjectId}`, title: 'Set key milestones', completed: false },
-                            { id: `st3-${newProjectId}`, title: 'Establish high-level timeline', completed: false },
-                        ],
-                        comments: 0,
-                        attachments: 0,
-                    }));
+                    transaction.set(projectRef, serializeDates({ id: newProjectId, order: 0, title: `New Project for ${movedDealData.companyName}`, dueDate: new Date(new Date().setDate(new Date().getDate() + 30)), assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }], subtasks: [ { id: `st1-${newProjectId}`, title: 'Define project scope', completed: false }, { id: `st2-${newProjectId}`, title: 'Set key milestones', completed: false }, { id: `st3-${newProjectId}`, title: 'Establish high-level timeline', completed: false }, ], comments: 0, attachments: 0, }));
                 }
             }
         });
 
         if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
-            toast({
-                title: "Deal Won!",
-                description: `${wasClientAdded ? `New client "${movedItem.companyName}" created.` : `Existing client "${movedItem.companyName}" used.`} A new project has also been created.`,
-            });
+            toast({ title: "Deal Won!", description: `${wasClientAdded ? `New client "${movedItem.companyName}" created.` : `Existing client "${movedItem.companyName}" used.`} A new project has also been created.`, });
         }
     } catch (error) {
         console.error("Firestore transaction failed: ", error);
@@ -534,8 +504,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         const taskRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
         batch.delete(taskRef);
 
-        const remainingTasks = column.tasks;
-        remainingTasks.forEach((task, index) => {
+        column.tasks.forEach((task, index) => {
             const docRef = doc(db, 'projectPipeline', columnId, 'tasks', task.id);
             batch.update(docRef, { order: index });
         });
@@ -547,64 +516,63 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
   
-  const reorderProjectPipeline = async (
-    source: DropResult['source'],
-    destination: DropResult['destination'],
-    draggableId: string
-  ) => {
+ const reorderProjectPipeline = async (source: DropResult['source'], destination: DropResult['destination'], draggableId: string) => {
     if (!destination) return;
+
     const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
-    
+
     // Optimistic UI update
     const newPipeline = JSON.parse(JSON.stringify(projectPipeline));
     const sourceCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === source.droppableId);
     const destCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === destination.droppableId);
     if (!sourceCol || !destCol) return;
+
     const [movedItem] = sourceCol.tasks.splice(source.index, 1);
     destCol.tasks.splice(destination.index, 0, movedItem);
     sourceCol.tasks.forEach((task: ProjectTask, index: number) => task.order = index);
     destCol.tasks.forEach((task: ProjectTask, index: number) => task.order = index);
     setProjectPipeline(newPipeline);
-
+    
     try {
         await runTransaction(db, async (transaction) => {
-            const sourceColRef = collection(db, 'projectPipeline', source.droppableId, 'tasks');
-            const destColRef = collection(db, 'projectPipeline', destination.droppableId, 'tasks');
-
             if (source.droppableId === destination.droppableId) {
-                const q = query(sourceColRef, orderBy("order", "asc"));
+                const columnRef = collection(db, 'projectPipeline', source.droppableId, 'tasks');
+                const q = query(columnRef, orderBy("order", "asc"));
                 const snapshot = await getDocs(q);
                 const tasks = snapshot.docs.map(doc => doc.data() as ProjectTask);
+
                 const [moved] = tasks.splice(source.index, 1);
                 tasks.splice(destination.index, 0, moved);
 
                 tasks.forEach((task, index) => {
-                    const docRef = doc(sourceColRef, task.id);
+                    const docRef = doc(columnRef, task.id);
                     transaction.update(docRef, { order: index });
                 });
             } else {
-                const movedTaskRef = doc(db, 'projectPipeline', source.droppableId, 'tasks', draggableId);
+                const sourceColRef = collection(db, 'projectPipeline', source.droppableId, 'tasks');
+                const destColRef = collection(db, 'projectPipeline', destination.droppableId, 'tasks');
+
+                const movedTaskRef = doc(sourceColRef, draggableId);
                 const movedTaskDoc = await transaction.get(movedTaskRef);
                 if (!movedTaskDoc.exists()) throw new Error("Document not found!");
                 const movedTaskData = movedTaskDoc.data() as ProjectTask;
 
                 transaction.delete(movedTaskRef);
-                const newTaskRef = doc(destColRef, draggableId);
-                transaction.set(newTaskRef, { ...movedTaskData, order: destination.index });
                 
-                const sourceQuery = query(sourceColRef, orderBy("order", "asc"));
-                const sourceSnapshot = await getDocs(sourceQuery);
-                sourceSnapshot.docs.forEach((doc, index) => {
-                    transaction.update(doc.ref, { order: index });
-                });
-
-                const destQuery = query(destColRef, orderBy("order", "asc"));
-                const destSnapshot = await getDocs(destQuery);
-                const destTasks = destSnapshot.docs.map(d => d.data() as ProjectTask).filter(d => d.id !== draggableId);
+                const qDest = query(destColRef, orderBy("order", "asc"));
+                const destSnapshot = await getDocs(qDest);
+                const destTasks = destSnapshot.docs.map(doc => doc.data() as ProjectTask);
                 destTasks.splice(destination.index, 0, movedTaskData);
+
                 destTasks.forEach((task, index) => {
                     const docRef = doc(destColRef, task.id);
-                    transaction.update(docRef, { order: index });
+                    transaction.set(docRef, { ...task, order: index });
+                });
+
+                const qSource = query(sourceColRef, orderBy("order", "asc"));
+                const sourceSnapshot = await getDocs(qSource);
+                sourceSnapshot.docs.forEach((doc, index) => {
+                    transaction.update(doc.ref, { order: index });
                 });
             }
         });
