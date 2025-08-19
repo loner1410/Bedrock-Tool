@@ -318,11 +318,19 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
 
 
 export default function ClientsPage() {
-  const { clients, addClient, addDeal, salesPipeline } = useAppContext();
+  const { clients, addClient, deleteClient, addDeal, salesPipeline } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (client: Client) => {
     addClient(client);
+  };
+
+  const handleClientDelete = (clientId: string) => {
+    deleteClient(clientId);
+    toast({
+      title: 'Client Deleted',
+      description: 'The client has been removed from your CRM.',
+    });
   };
 
   const handleDealAdd = (deal: Deal) => {
@@ -376,7 +384,7 @@ export default function ClientsPage() {
                     </CreateDealFromClientDialog>
                     <DropdownMenuItem>View Details</DropdownMenuItem>
                     <DropdownMenuItem>Edit</DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive" onSelect={() => handleClientDelete(client.id)}>Delete</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

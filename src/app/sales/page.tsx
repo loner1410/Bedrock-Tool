@@ -146,7 +146,7 @@ function EditDealDialog({ deal, onDealUpdate, children }: { deal: Deal, onDealUp
     );
   }
 
-function SalesDealCard({ deal, onDealUpdate, ...props }: { deal: Deal, onDealUpdate: (deal: Deal) => void, [key: string]: any }) {
+function SalesDealCard({ deal, onDealUpdate, onDealDelete, ...props }: { deal: Deal, onDealUpdate: (deal: Deal) => void, onDealDelete: (dealId: string) => void, [key: string]: any }) {
   return (
     <Card {...props}>
       <CardHeader className="p-4">
@@ -163,7 +163,7 @@ function SalesDealCard({ deal, onDealUpdate, ...props }: { deal: Deal, onDealUpd
                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
               </EditDealDialog>
               <DropdownMenuItem>Archive</DropdownMenuItem>
-              <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onSelect={() => onDealDelete(deal.id)}>Delete</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -375,7 +375,7 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, setSalesPipeline, clients, addClient, addProject } = useAppContext();
+  const { salesPipeline, setSalesPipeline, clients, addClient, addProject, deleteDeal } = useAppContext();
   const { toast } = useToast();
 
   const handleDealAdd = (deal: Deal) => {
@@ -416,6 +416,14 @@ export default function SalesKanbanPage() {
         ),
       }))
     );
+  };
+
+  const handleDealDelete = (dealId: string) => {
+    deleteDeal(dealId);
+    toast({
+      title: 'Deal Deleted',
+      description: 'The deal has been removed from the pipeline.',
+    });
   };
 
   const onDragEnd = (result: DropResult) => {
@@ -490,7 +498,7 @@ export default function SalesKanbanPage() {
       <DragDropContext onDragEnd={onDragEnd}>
         <KanbanBoard>
           {salesPipeline.map((column) => (
-            <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
+            <Droppable key={column.id} droppableId={column.id}>
               {(provided) => (
                 <KanbanColumn
                   ref={provided.innerRef}
@@ -506,7 +514,7 @@ export default function SalesKanbanPage() {
                           {...provided.draggableProps}
                           {...provided.dragHandleProps}
                         >
-                          <SalesDealCard deal={deal} onDealUpdate={handleDealUpdate} />
+                          <SalesDealCard deal={deal} onDealUpdate={handleDealUpdate} onDealDelete={handleDealDelete} />
                         </div>
                       )}
                     </Draggable>

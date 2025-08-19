@@ -3,7 +3,7 @@
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
-import { parse, stringify } from 'flatted';
+import { stringify } from 'flatted';
 
 // Initial Data
 const initialClients: Client[] = [
@@ -61,15 +61,19 @@ interface AppContextType {
   clients: Client[];
   setClients: React.Dispatch<React.SetStateAction<Client[]>>;
   addClient: (client: Client) => void;
+  deleteClient: (clientId: string) => void;
   salesPipeline: SalesPipelineColumn[];
   setSalesPipeline: React.Dispatch<React.SetStateAction<SalesPipelineColumn[]>>;
   addDeal: (deal: Deal) => void;
+  deleteDeal: (dealId: string) => void;
   projectPipeline: ProjectPipelineColumn[];
   setProjectPipeline: React.Dispatch<React.SetStateAction<ProjectPipelineColumn[]>>;
   addProject: (project: ProjectTask) => void;
+  deleteProjectTask: (taskId: string) => void;
   tasks: Task[];
   setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
   addTask: (task: Task) => void;
+  deleteTask: (taskId: string) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -84,12 +88,15 @@ const loadFromLocalStorage = <T,>(key: string, defaultValue: T, reviver?: (key: 
     if (item) {
       const parsed = JSON.parse(item, reviver);
       // Basic type check to ensure stored data matches expected structure
-      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object' && parsed[0] !== null) {
+      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object' && parsed[0] !== null && Array.isArray(defaultValue) && defaultValue.length > 0) {
         const defaultKeys = Object.keys(defaultValue[0]);
         const parsedKeys = Object.keys(parsed[0]);
         if (defaultKeys.every(key => parsedKeys.includes(key))) {
           return parsed;
         }
+      }
+      if (Array.isArray(parsed) && parsed.length === 0 && Array.isArray(defaultValue)) {
+        return parsed;
       }
       return defaultValue;
     }
@@ -143,12 +150,25 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     setClients((prev) => [client, ...prev]);
   };
 
+  const deleteClient = (clientId: string) => {
+    setClients((prev) => prev.filter(client => client.id !== clientId));
+  };
+
   const addDeal = (deal: Deal) => {
     setSalesPipeline((prev) => {
       const newPipeline = [...prev];
       newPipeline[0].deals.unshift(deal);
       return newPipeline;
     });
+  };
+
+  const deleteDeal = (dealId: string) => {
+    setSalesPipeline((prev) => 
+      prev.map(column => ({
+        ...column,
+        deals: column.deals.filter(deal => deal.id !== dealId)
+      }))
+    );
   };
   
   const addProject = (project: ProjectTask) => {
@@ -162,16 +182,29 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
+  const deleteProjectTask = (taskId: string) => {
+    setProjectPipeline((prev) => 
+      prev.map(column => ({
+        ...column,
+        tasks: column.tasks.filter(task => task.id !== taskId)
+      }))
+    );
+  };
+
   const addTask = (task: Task) => {
     setTasks((prev) => [task, ...prev]);
   };
 
+  const deleteTask = (taskId: string) => {
+    setTasks((prev) => prev.filter(task => task.id !== taskId));
+  };
+
   return (
     <AppContext.Provider value={{ 
-        clients, setClients, addClient,
-        salesPipeline, setSalesPipeline, addDeal,
-        projectPipeline, setProjectPipeline, addProject,
-        tasks, setTasks, addTask
+        clients, setClients, addClient, deleteClient,
+        salesPipeline, setSalesPipeline, addDeal, deleteDeal,
+        projectPipeline, setProjectPipeline, addProject, deleteProjectTask,
+        tasks, setTasks, addTask, deleteTask
     }}>
       {children}
     </AppContext.Provider>

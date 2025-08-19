@@ -169,7 +169,8 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUp
 }
 
 export default function InternalTasksPage() {
-  const { tasks, setTasks, addTask } = useAppContext();
+  const { tasks, setTasks, addTask, deleteTask } = useAppContext();
+  const { toast } = useToast();
 
   const handleTaskAdd = (task: Task) => {
     addTask(task);
@@ -177,6 +178,14 @@ export default function InternalTasksPage() {
 
   const handleTaskUpdate = (updatedTask: Task) => {
     setTasks((prevTasks) => prevTasks.map((task) => (task.id === updatedTask.id ? updatedTask : task)));
+  };
+
+  const handleTaskDelete = (taskId: string) => {
+    deleteTask(taskId);
+    toast({
+      title: 'Task Deleted',
+      description: 'The internal task has been removed.',
+    });
   };
 
   return (
@@ -233,7 +242,7 @@ export default function InternalTasksPage() {
                            <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit Task</DropdownMenuItem>
                         </EditTaskDialog>
                         <DropdownMenuItem>Change Status</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive" onSelect={() => handleTaskDelete(task.id)}>Delete</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

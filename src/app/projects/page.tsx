@@ -139,7 +139,7 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, o
 }
 
 
-function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, ...props }: { task: ProjectTask, onSubtaskToggle: (taskId: string, subtaskId: string) => void, onTaskUpdate: (task: ProjectTask) => void, [key: string]: any }) {
+function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, onTaskDelete, ...props }: { task: ProjectTask, onSubtaskToggle: (taskId: string, subtaskId: string) => void, onTaskUpdate: (task: ProjectTask) => void, onTaskDelete: (taskId: string) => void, [key: string]: any }) {
   const completedSubtasks = task.subtasks.filter((st) => st.completed).length;
   const progress = task.subtasks.length > 0 ? (completedSubtasks / task.subtasks.length) * 100 : 0;
 
@@ -158,7 +158,7 @@ function ProjectTaskCard({ task, onSubtaskToggle, onTaskUpdate, ...props }: { ta
               <EditTaskDialog task={task} onTaskUpdate={onTaskUpdate}>
                 <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
               </EditTaskDialog>
-              <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onSelect={() => onTaskDelete(task.id)}>Delete</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -286,7 +286,8 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
 
 
 export default function ProjectsKanbanPage() {
-  const { projectPipeline, setProjectPipeline, addProject } = useAppContext();
+  const { projectPipeline, setProjectPipeline, addProject, deleteProjectTask } = useAppContext();
+  const { toast } = useToast();
 
   const handleTaskAdd = (task: ProjectTask) => {
     addProject(task);
@@ -301,6 +302,14 @@ export default function ProjectsKanbanPage() {
         ),
       }))
     );
+  };
+
+  const handleTaskDelete = (taskId: string) => {
+    deleteProjectTask(taskId);
+    toast({
+        title: "Task Deleted",
+        description: "The project task has been removed.",
+    });
   };
 
   const handleSubtaskToggle = (taskId: string, subtaskId: string) => {
@@ -377,7 +386,7 @@ export default function ProjectsKanbanPage() {
       <DragDropContext onDragEnd={onDragEnd}>
         <KanbanBoard>
           {projectPipeline.map((column) => (
-             <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
+             <Droppable key={column.id} droppableId={column.id}>
               {(provided) => (
                 <KanbanColumn
                   ref={provided.innerRef}
@@ -393,7 +402,7 @@ export default function ProjectsKanbanPage() {
                           {...provided.draggableProps}
                           {...provided.dragHandleProps}
                         >
-                          <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} />
+                          <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} onTaskDelete={handleTaskDelete} />
                         </div>
                       )}
                     </Draggable>
