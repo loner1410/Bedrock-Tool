@@ -26,6 +26,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAppContext } from '@/context/app-context';
 import { Client, Deal } from '@/lib/types';
+import { Badge } from '@/components/ui/badge';
 
 
 const clientSchema = z.object({
@@ -317,7 +318,7 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
 
 
 export default function ClientsPage() {
-  const { clients, addClient, addDeal } = useAppContext();
+  const { clients, addClient, addDeal, salesPipeline } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (client: Client) => {
@@ -335,13 +336,25 @@ export default function ClientsPage() {
     });
   };
 
+  const clientsWithStage = clients.map(client => {
+    for (const column of salesPipeline) {
+      if (column.id !== 'closed-won' && column.id !== 'closed-lost') {
+        const deal = column.deals.find(d => d.companyName === client.companyName);
+        if (deal) {
+          return { ...client, pipelineStage: column.title };
+        }
+      }
+    }
+    return client;
+  });
+
   return (
     <>
       <PageHeader title="Clients">
         <AddClientDialog onClientAdd={handleClientAdd} />
       </PageHeader>
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {clients.map((client) => (
+        {clientsWithStage.map((client) => (
           <Card key={client.id} className="flex flex-col">
             <CardHeader>
               <div className="flex items-start justify-between">
@@ -367,6 +380,9 @@ export default function ClientsPage() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+              {client.pipelineStage && (
+                  <Badge variant="secondary" className="w-fit">{client.pipelineStage}</Badge>
+              )}
             </CardHeader>
             <CardContent className="flex-grow space-y-3">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">

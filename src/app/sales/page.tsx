@@ -28,7 +28,7 @@ import { useToast } from '@/hooks/use-toast';
 import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppContext } from '@/context/app-context';
-import { Deal, SalesPipelineColumn } from '@/lib/types';
+import { Deal, SalesPipelineColumn, Client } from '@/lib/types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
@@ -375,7 +375,7 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, setSalesPipeline, addClient, addProject } = useAppContext();
+  const { salesPipeline, setSalesPipeline, clients, addClient, addProject } = useAppContext();
   const { toast } = useToast();
 
   const handleDealAdd = (deal: Deal) => {
@@ -387,6 +387,24 @@ export default function SalesKanbanPage() {
       }
       return newPipeline;
     });
+
+    // Automatically add a new client if one doesn't exist
+    if (!clients.some(c => c.companyName === deal.companyName)) {
+        const newClient: Client = {
+            id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+            companyName: deal.companyName,
+            industry: deal.industry,
+            city: deal.city,
+            website: deal.website,
+            companySize: deal.companySize,
+            mainOfficeAddress: deal.mainOfficeAddress,
+        };
+        addClient(newClient);
+        toast({
+            title: "New Client Created",
+            description: `${deal.companyName} has been added to your CRM.`
+        });
+    }
   };
 
   const handleDealUpdate = (updatedDeal: Deal) => {
@@ -428,16 +446,18 @@ export default function SalesKanbanPage() {
       setSalesPipeline(newPipeline);
       
       if (destination.droppableId === 'closed-won') {
-        const newClient = {
-          id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
-          companyName: movedDeal.companyName,
-          industry: movedDeal.industry,
-          city: movedDeal.city,
-          website: movedDeal.website,
-          companySize: movedDeal.companySize,
-          mainOfficeAddress: movedDeal.mainOfficeAddress,
-        };
-        addClient(newClient);
+        if (!clients.some(c => c.companyName === movedDeal.companyName)) {
+            const newClient = {
+                id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+                companyName: movedDeal.companyName,
+                industry: movedDeal.industry,
+                city: movedDeal.city,
+                website: movedDeal.website,
+                companySize: movedDeal.companySize,
+                mainOfficeAddress: movedDeal.mainOfficeAddress,
+            };
+            addClient(newClient);
+        }
 
         const newProject = {
             id: `p${Math.random().toString(36).substr(2, 9)}`,
@@ -456,7 +476,7 @@ export default function SalesKanbanPage() {
         
         toast({
             title: "Deal Won!",
-            description: `Client "${newClient.companyName}" and a new project have been created.`,
+            description: `Client "${movedDeal.companyName}" and a new project have been created.`,
         });
       }
     }

@@ -23,6 +23,7 @@ export type Client = {
   website: string;
   companySize: string;
   mainOfficeAddress: string;
+  pipelineStage?: string;
 };
 
 export type Deal = {
