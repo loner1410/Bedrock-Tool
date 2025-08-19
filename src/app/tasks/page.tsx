@@ -1,3 +1,6 @@
+
+'use client';
+
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -7,11 +10,40 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/page-header';
 import { format } from 'date-fns';
+import { useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { useToast } from '@/hooks/use-toast';
+import { Textarea } from '@/components/ui/textarea';
 
 type Priority = 'High' | 'Medium' | 'Low';
 type Status = 'To Do' | 'In Progress' | 'Done';
 
-const tasks = [
+type Task = {
+  id: string;
+  title: string;
+  assignee: {
+    name: string;
+    avatarUrl: string;
+    fallback: string;
+  };
+  dueDate: Date;
+  priority: Priority;
+  status: Status;
+};
+
+const initialTasks: Task[] = [
   {
     id: 'TASK-001',
     title: 'Update Q3 financial report',
@@ -74,23 +106,81 @@ const tasks = [
   },
 ];
 
-const priorityVariant: Record<Priority, 'destructive' | 'secondary' | 'default'> = {
-    'High': 'destructive',
-    'Medium': 'secondary',
-    'Low': 'default'
-};
 const priorityClasses: Record<Priority, string> = {
-    'High': 'border-red-500/50 bg-red-500/20 text-red-700 hover:bg-red-500/30',
-    'Medium': 'border-yellow-500/50 bg-yellow-500/20 text-yellow-700 hover:bg-yellow-500/30',
-    'Low': 'border-gray-500/50 bg-gray-500/20 text-gray-700 hover:bg-gray-500/30'
+  High: 'border-red-500/50 bg-red-500/20 text-red-700 hover:bg-red-500/30',
+  Medium: 'border-yellow-500/50 bg-yellow-500/20 text-yellow-700 hover:bg-yellow-500/30',
+  Low: 'border-gray-500/50 bg-gray-500/20 text-gray-700 hover:bg-gray-500/30',
 };
 const statusClasses: Record<Status, string> = {
-    'To Do': 'bg-gray-500/20 text-gray-700',
-    'In Progress': 'bg-blue-500/20 text-blue-700',
-    'Done': 'bg-green-500/20 text-green-700'
+  'To Do': 'bg-gray-500/20 text-gray-700',
+  'In Progress': 'bg-blue-500/20 text-blue-700',
+  Done: 'bg-green-500/20 text-green-700',
 };
 
+const taskSchema = z.object({
+  title: z.string().min(3, { message: 'Title must be at least 3 characters.' }),
+});
+
+function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUpdate: (task: Task) => void; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const form = useForm<z.infer<typeof taskSchema>>({
+    resolver: zodResolver(taskSchema),
+    defaultValues: {
+      title: task.title,
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof taskSchema>) {
+    const updatedTask = { ...task, ...values };
+    onTaskUpdate(updatedTask);
+    setOpen(false);
+    toast({
+      title: 'Task Updated',
+      description: `The task "${values.title}" has been updated.`,
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{children}</DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Edit Task</DialogTitle>
+          <DialogDescription>Update the details for this task.</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Task Title</FormLabel>
+                  <FormControl>
+                    <Textarea placeholder="e.g., Update Q3 financial report" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit">Save Changes</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function InternalTasksPage() {
+  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+
+  const handleTaskUpdate = (updatedTask: Task) => {
+    setTasks((prevTasks) => prevTasks.map((task) => (task.id === updatedTask.id ? updatedTask : task)));
+  };
+
   return (
     <>
       <PageHeader title="Internal Tasks">
@@ -127,10 +217,14 @@ export default function InternalTasksPage() {
                   </TableCell>
                   <TableCell>{format(task.dueDate, 'MMM d, yyyy')}</TableCell>
                   <TableCell>
-                    <Badge variant="outline" className={priorityClasses[task.priority]}>{task.priority}</Badge>
+                    <Badge variant="outline" className={priorityClasses[task.priority]}>
+                      {task.priority}
+                    </Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="secondary" className={statusClasses[task.status]}>{task.status}</Badge>
+                    <Badge variant="secondary" className={statusClasses[task.status]}>
+                      {task.status}
+                    </Badge>
                   </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
@@ -140,7 +234,9 @@ export default function InternalTasksPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>Edit Task</DropdownMenuItem>
+                        <EditTaskDialog task={task} onTaskUpdate={handleTaskUpdate}>
+                           <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit Task</DropdownMenuItem>
+                        </EditTaskDialog>
                         <DropdownMenuItem>Change Status</DropdownMenuItem>
                         <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
                       </DropdownMenuContent>
