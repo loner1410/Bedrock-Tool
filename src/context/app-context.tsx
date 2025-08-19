@@ -273,25 +273,63 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const addDeal = async (dealData: Omit<Deal, 'id' | 'order'>) => {
     const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
+    const originalClients = JSON.parse(JSON.stringify(clients));
     
-    const newPipeline = JSON.parse(JSON.stringify(salesPipeline));
-    const targetColumn = newPipeline.find((c: SalesPipelineColumn) => c.id === 'proposal-sent');
-    if (!targetColumn) {
-        console.error("Default column not found!");
-        return;
+    // Optimistic UI Update
+    const clientSlug = createClientSlug(dealData.companyName);
+    let clientExists = clients.some(c => c.id === clientSlug);
+
+    setSalesPipeline(prev => {
+        const newPipeline = JSON.parse(JSON.stringify(prev));
+        const targetColumn = newPipeline.find((c: SalesPipelineColumn) => c.id === 'proposal-sent');
+        if (!targetColumn) return prev;
+        const newOrder = targetColumn.deals.length;
+        const newId = `DEAL-${Date.now()}`;
+        const deal: Deal = { ...dealData, id: newId, order: newOrder };
+        targetColumn.deals.push(deal);
+        return newPipeline;
+    });
+
+    if (!clientExists) {
+        const newClient: Client = {
+            id: clientSlug,
+            companyName: dealData.companyName,
+            industry: dealData.industry,
+            city: dealData.city,
+            website: dealData.website,
+            companySize: dealData.companySize,
+            mainOfficeAddress: dealData.mainOfficeAddress,
+        };
+        setClients(prev => [...prev, newClient]);
     }
-    const newOrder = targetColumn.deals.length;
-    const newId = `DEAL-${Date.now()}`;
-    const deal: Deal = { ...dealData, id: newId, order: newOrder };
-    targetColumn.deals.push(deal);
-    setSalesPipeline(newPipeline);
-    
+
     try {
-        const dealRef = doc(db, 'salesPipeline', 'proposal-sent', 'deals', deal.id);
-        await setDoc(dealRef, serializeDates(deal));
+        const batch = writeBatch(db);
+        const dealRef = doc(db, 'salesPipeline', 'proposal-sent', 'deals', `DEAL-${Date.now()}`);
+        const newOrder = salesPipeline.find(c => c.id === 'proposal-sent')?.deals.length || 0;
+        const deal: Deal = { ...dealData, id: dealRef.id, order: newOrder };
+        batch.set(dealRef, serializeDates(deal));
+
+        const clientRef = doc(db, 'clients', clientSlug);
+        const clientDoc = await getDoc(clientRef);
+        if (!clientDoc.exists()) {
+            const newClientData: Client = {
+                id: clientSlug,
+                companyName: dealData.companyName,
+                industry: dealData.industry,
+                city: dealData.city,
+                website: dealData.website,
+                companySize: dealData.companySize,
+                mainOfficeAddress: dealData.mainOfficeAddress,
+            };
+            batch.set(clientRef, serializeDates(newClientData));
+        }
+
+        await batch.commit();
     } catch (error) {
-        console.error("Error adding deal: ", error);
+        console.error("Error adding deal and client: ", error);
         setSalesPipeline(originalPipeline);
+        setClients(originalClients);
         toast({ title: 'Error', description: 'Failed to add deal.', variant: 'destructive' });
     }
   };
