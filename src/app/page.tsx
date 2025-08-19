@@ -16,7 +16,6 @@ import {
 } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { PageHeader } from '@/components/page-header';
@@ -26,6 +25,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
+import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
 
 
 type Deal = {
@@ -91,9 +91,9 @@ const dealSchema = z.object({
   contactName: z.string().min(2, { message: "Contact name must be at least 2 characters." }),
 });
 
-function SalesDealCard({ deal }: { deal: Deal }) {
+function SalesDealCard({ deal, ...props }: { deal: Deal, [key: string]: any }) {
   return (
-    <Card>
+    <Card {...props}>
       <CardHeader className="p-4">
         <div className="flex items-start justify-between">
           <CardTitle className="text-base font-medium">{deal.title}</CardTitle>
@@ -256,20 +256,84 @@ export default function SalesKanbanPage() {
     });
   };
 
+  const onDragEnd = (result: DropResult) => {
+    const { source, destination } = result;
+
+    if (!destination) {
+      return;
+    }
+
+    const sourceColIndex = salesPipeline.findIndex(col => col.id === source.droppableId);
+    const destColIndex = salesPipeline.findIndex(col => col.id === destination.droppableId);
+    const sourceCol = salesPipeline[sourceColIndex];
+    const destCol = salesPipeline[destColIndex];
+
+    const sourceDeals = [...sourceCol.deals];
+    const [removed] = sourceDeals.splice(source.index, 1);
+
+    const newPipeline = [...salesPipeline];
+
+    if (source.droppableId === destination.droppableId) {
+      sourceDeals.splice(destination.index, 0, removed);
+      const newCol = {
+        ...sourceCol,
+        deals: sourceDeals,
+      };
+      newPipeline[sourceColIndex] = newCol;
+      setSalesPipeline(newPipeline);
+    } else {
+      const destDeals = [...destCol.deals];
+      destDeals.splice(destination.index, 0, removed);
+      const newSourceCol = {
+        ...sourceCol,
+        deals: sourceDeals,
+      };
+      const newDestCol = {
+        ...destCol,
+        deals: destDeals,
+      };
+      newPipeline[sourceColIndex] = newSourceCol;
+      newPipeline[destColIndex] = newDestCol;
+      setSalesPipeline(newPipeline);
+    }
+  };
+
   return (
     <>
       <PageHeader title="Sales Pipeline">
         <AddDealDialog onDealAdd={handleDealAdd} />
       </PageHeader>
-      <KanbanBoard>
-        {salesPipeline.map((column) => (
-          <KanbanColumn key={column.id} title={column.title} count={column.deals.length}>
-            {column.deals.map((deal) => (
-              <SalesDealCard key={deal.id} deal={deal} />
-            ))}
-          </KanbanColumn>
-        ))}
-      </KanbanBoard>
+      <DragDropContext onDragEnd={onDragEnd}>
+        <KanbanBoard>
+          {salesPipeline.map((column) => (
+            <Droppable key={column.id} droppableId={column.id}>
+              {(provided) => (
+                <KanbanColumn
+                  ref={provided.innerRef}
+                  {...provided.droppableProps}
+                  title={column.title}
+                  count={column.deals.length}
+                >
+                  {column.deals.map((deal, index) => (
+                    <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                      {(provided) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.draggableProps}
+                          {...provided.dragHandleProps}
+                        >
+                          <SalesDealCard deal={deal} />
+                        </div>
+                      )}
+                    </Draggable>
+                  ))}
+                  {provided.placeholder}
+                </KanbanColumn>
+              )}
+            </Droppable>
+          ))}
+        </KanbanBoard>
+      </DragDropContext>
     </>
   );
 }
