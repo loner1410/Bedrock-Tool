@@ -1,8 +1,9 @@
 
 'use client';
 
-import React, { createContext, useState, useContext, ReactNode } from 'react';
+import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
+import { parse, stringify } from 'flatted';
 
 // Initial Data
 const initialClients: Client[] = [
@@ -73,11 +74,70 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+// Helper function to load data from localStorage
+const loadFromLocalStorage = <T,>(key: string, defaultValue: T, reviver?: (key: string, value: any) => any): T => {
+  if (typeof window === 'undefined') {
+    return defaultValue;
+  }
+  try {
+    const item = window.localStorage.getItem(key);
+    if (item) {
+      const parsed = JSON.parse(item, reviver);
+      // Basic type check to ensure stored data matches expected structure
+      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object' && parsed[0] !== null) {
+        const defaultKeys = Object.keys(defaultValue[0]);
+        const parsedKeys = Object.keys(parsed[0]);
+        if (defaultKeys.every(key => parsedKeys.includes(key))) {
+          return parsed;
+        }
+      }
+      return defaultValue;
+    }
+    return defaultValue;
+  } catch (error) {
+    console.warn(`Error reading localStorage key "${key}":`, error);
+    return defaultValue;
+  }
+};
+
+
 export const AppProvider = ({ children }: { children: ReactNode }) => {
-  const [clients, setClients] = useState<Client[]>(initialClients);
-  const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>(initialSalesPipeline);
-  const [projectPipeline, setProjectPipeline] = useState<ProjectPipelineColumn[]>(initialProjectPipeline);
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  
+  // Date Revivers
+  const dateReviver = (key: string, value: any) => {
+    if (key === 'dueDate' || key === 'meetingDate') {
+      if (typeof value === 'string') {
+        const date = new Date(value);
+        if (!isNaN(date.getTime())) {
+          return date;
+        }
+      }
+    }
+    return value;
+  };
+
+  const [clients, setClients] = useState<Client[]>(() => loadFromLocalStorage('clients', initialClients));
+  const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>(() => loadFromLocalStorage('salesPipeline', initialSalesPipeline, dateReviver));
+  const [projectPipeline, setProjectPipeline] = useState<ProjectPipelineColumn[]>(() => loadFromLocalStorage('projectPipeline', initialProjectPipeline, dateReviver));
+  const [tasks, setTasks] = useState<Task[]>(() => loadFromLocalStorage('tasks', initialTasks, dateReviver));
+
+
+  useEffect(() => {
+    localStorage.setItem('clients', stringify(clients));
+  }, [clients]);
+
+  useEffect(() => {
+    localStorage.setItem('salesPipeline', stringify(salesPipeline));
+  }, [salesPipeline]);
+
+  useEffect(() => {
+    localStorage.setItem('projectPipeline', stringify(projectPipeline));
+  }, [projectPipeline]);
+
+  useEffect(() => {
+    localStorage.setItem('tasks', stringify(tasks));
+  }, [tasks]);
+
 
   const addClient = (client: Client) => {
     setClients((prev) => [client, ...prev]);
