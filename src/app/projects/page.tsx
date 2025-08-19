@@ -325,7 +325,7 @@ export default function ProjectsKanbanPage() {
       <DragDropContext onDragEnd={onDragEnd}>
         <KanbanBoard>
           {projectPipeline.map((column) => (
-             <Droppable key={column.id} droppableId={column.id}>
+             <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
               {(provided) => (
                 <KanbanColumn
                   ref={provided.innerRef}
