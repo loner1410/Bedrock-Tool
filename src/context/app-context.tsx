@@ -3,7 +3,7 @@
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, DocumentData, QueryDocumentSnapshot, query, where, getDoc } from 'firebase/firestore';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
 
 // Initial Data
@@ -271,21 +271,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const deleteDeal = async (dealId: string) => {
-    let dealFound = false;
     for (const column of salesPipeline) {
-        const dealRef = doc(db, 'salesPipeline', column.id, 'deals', dealId);
-        // A cheap way to check for existence is to just try deleting it.
-        // A better way would be to get the doc first, but this is simpler for now.
-        try {
-            await deleteDoc(dealRef);
-            dealFound = true; // If this doesn't throw, we found and deleted it.
-            break; 
-        } catch (error) {
-            // Ignore errors (like not found) and continue searching in the next column.
-        }
+      const dealDocRef = doc(db, 'salesPipeline', column.id, 'deals', dealId);
+      const docSnap = await getDoc(dealDocRef);
+      if (docSnap.exists()) {
+        await deleteDoc(dealDocRef);
+        return; 
+      }
     }
-    // We need to re-fetch or update local state after deletion if onSnapshot is not fast enough
-    // But onSnapshot should handle the UI update automatically.
   };
   
   const setProjectPipeline = async (pipeline: ProjectPipelineColumn[]) => {
@@ -314,12 +307,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteProjectTask = async (taskId: string) => {
     for (const column of projectPipeline) {
-        const taskRef = doc(db, 'projectPipeline', column.id, 'tasks', taskId);
-        try {
-            await deleteDoc(taskRef);
-            break;
-        } catch (error) {
-            // continue
+        const taskDocRef = doc(db, 'projectPipeline', column.id, 'tasks', taskId);
+        const docSnap = await getDoc(taskDocRef);
+        if (docSnap.exists()) {
+          await deleteDoc(taskDocRef);
+          return;
         }
     }
   };
