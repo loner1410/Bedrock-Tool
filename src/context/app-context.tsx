@@ -3,9 +3,8 @@
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, query } from 'firebase/firestore';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
-import { stringify, parse } from 'flatted';
 
 // Initial Data
 const initialClients: Client[] = [
@@ -58,23 +57,39 @@ const initialTasks: Task[] = [
   { id: 'TASK-001', title: 'Update Q3 financial report', assignee: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' }, dueDate: new Date('2024-08-15'), priority: 'High', status: 'In Progress' },
 ];
 
-const dateReviver = (key: string, value: any) => {
-  if ((key === 'dueDate' || key === 'meetingDate') && typeof value === 'string') {
-    const date = new Date(value);
-    if (!isNaN(date.getTime())) {
-      return date;
+// Firestore data converters
+const serializeDates = (data: any): any => {
+    if (data === null || typeof data !== 'object') {
+        return data;
     }
-  }
-  return value;
+    if (data instanceof Date) {
+        return data; // Firestore handles Date objects natively
+    }
+    if (Array.isArray(data)) {
+        return data.map(serializeDates);
+    }
+    const newData: { [key: string]: any } = {};
+    for (const key in data) {
+        newData[key] = serializeDates(data[key]);
+    }
+    return newData;
 };
 
-
-const serializeDates = (data: any) => {
-  return JSON.parse(stringify(data));
-};
-
-const deserializeDates = (data: any) => {
-    return parse(JSON.stringify(data), dateReviver);
+const deserializeDates = (data: any): any => {
+    if (data === null || typeof data !== 'object') {
+        return data;
+    }
+    if (data.toDate && typeof data.toDate === 'function') { // Check for Firestore Timestamp
+        return data.toDate();
+    }
+    if (Array.isArray(data)) {
+        return data.map(deserializeDates);
+    }
+    const newData: { [key: string]: any } = {};
+    for (const key in data) {
+        newData[key] = deserializeDates(data[key]);
+    }
+    return newData;
 };
 
 
@@ -110,24 +125,24 @@ const seedInitialData = async () => {
     });
 
     const salesPipelineCollection = collection(db, 'salesPipeline');
-    initialSalesPipeline.forEach(column => {
-      const docRef = doc(salesPipelineCollection, column.id);
-      batch.set(docRef, serializeDates({ id: column.id, title: column.title, deals: [] }));
-      column.deals.forEach(deal => {
-        const dealRef = doc(collection(db, 'salesPipeline', column.id, 'deals'), deal.id);
-        batch.set(dealRef, serializeDates(deal));
-      });
-    });
+    for (const column of initialSalesPipeline) {
+        const docRef = doc(salesPipelineCollection, column.id);
+        batch.set(docRef, { id: column.id, title: column.title }); 
+        for (const deal of column.deals) {
+            const dealRef = doc(collection(db, 'salesPipeline', column.id, 'deals'), deal.id);
+            batch.set(dealRef, serializeDates(deal));
+        }
+    }
 
     const projectPipelineCollection = collection(db, 'projectPipeline');
-    initialProjectPipeline.forEach(column => {
-      const docRef = doc(projectPipelineCollection, column.id);
-      batch.set(docRef, serializeDates({ id: column.id, title: column.title, tasks: [] }));
-      column.tasks.forEach(task => {
-        const taskRef = doc(collection(db, 'projectPipeline', column.id, 'tasks'), task.id);
-        batch.set(taskRef, serializeDates(task));
-      });
-    });
+    for (const column of initialProjectPipeline) {
+        const docRef = doc(projectPipelineCollection, column.id);
+        batch.set(docRef, { id: column.id, title: column.title });
+        for (const task of column.tasks) {
+            const taskRef = doc(collection(db, 'projectPipeline', column.id, 'tasks'), task.id);
+            batch.set(taskRef, serializeDates(task));
+        }
+    }
 
     const tasksCollection = collection(db, 'tasks');
     initialTasks.forEach(task => {
@@ -238,10 +253,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const existingDealsSnapshot = await getDocs(dealsCollectionRef);
       existingDealsSnapshot.docs.forEach(dealDoc => batch.delete(dealDoc.ref));
       
-      column.deals.forEach(deal => {
+      for (const deal of column.deals) {
         const dealRef = doc(dealsCollectionRef, deal.id);
         batch.set(dealRef, serializeDates(deal));
-      });
+      }
     }
     await batch.commit();
   };
@@ -273,10 +288,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const existingTasksSnapshot = await getDocs(tasksCollectionRef);
       existingTasksSnapshot.docs.forEach(taskDoc => batch.delete(taskDoc.ref));
       
-      column.tasks.forEach(task => {
+      for (const task of column.tasks) {
         const taskRef = doc(tasksCollectionRef, task.id);
         batch.set(taskRef, serializeDates(task));
-      });
+      }
     }
     await batch.commit();
   };
@@ -338,3 +353,5 @@ export const useAppContext = () => {
   }
   return context;
 };
+
+    
