@@ -3,7 +3,7 @@
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, DocumentData, QueryDocumentSnapshot, query, where, getDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, DocumentData, QueryDocumentSnapshot, query, where, getDoc, runTransaction } from 'firebase/firestore';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
 
 // Initial Data
@@ -108,10 +108,12 @@ interface AppContextType {
   setSalesPipeline: (pipeline: SalesPipelineColumn[]) => Promise<void>;
   addDeal: (deal: Deal) => Promise<void>;
   deleteDeal: (dealId: string, columnId: string) => Promise<void>;
+  updateDealColumn: (dealId: string, sourceColumnId: string, destColumnId: string, destDeals: Deal[]) => Promise<void>;
   projectPipeline: ProjectPipelineColumn[];
   setProjectPipeline: (pipeline: ProjectPipelineColumn[]) => Promise<void>;
   addProject: (project: ProjectTask) => Promise<void>;
   deleteProjectTask: (taskId: string, columnId: string) => Promise<void>;
+  updateProjectTaskColumn: (taskId: string, sourceColumnId: string, destColumnId: string, destTasks: ProjectTask[]) => Promise<void>;
   tasks: Task[];
   setTasks: (tasks: Task[]) => Promise<void>;
   addTask: (task: Task) => Promise<void>;
@@ -243,7 +245,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
   
   const deleteClient = async (clientId: string) => {
-    await deleteDoc(doc(db, 'clients', clientId));
+    try {
+      await deleteDoc(doc(db, 'clients', clientId));
+    } catch (error) {
+      console.error("Error deleting client: ", error);
+    }
   };
 
   const setSalesPipeline = async (pipeline: SalesPipelineColumn[]) => {
@@ -276,6 +282,35 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       await deleteDoc(dealDocRef);
     } catch (error) {
       console.error("Error deleting deal: ", error);
+    }
+  };
+
+  const updateDealColumn = async (dealId: string, sourceColumnId: string, destColumnId: string, destDeals: Deal[]) => {
+    try {
+        if (sourceColumnId === destColumnId) {
+            const columnRef = doc(db, 'salesPipeline', destColumnId);
+            const dealsRef = collection(columnRef, 'deals');
+            const batch = writeBatch(db);
+            destDeals.forEach(deal => {
+                const dealRef = doc(dealsRef, deal.id);
+                batch.set(dealRef, serializeDates(deal));
+            });
+            await batch.commit();
+        } else {
+            await runTransaction(db, async (transaction) => {
+                const sourceDocRef = doc(db, 'salesPipeline', sourceColumnId, 'deals', dealId);
+                const dealSnapshot = await transaction.get(sourceDocRef);
+                if (!dealSnapshot.exists()) {
+                    throw "Deal does not exist!";
+                }
+                const dealData = dealSnapshot.data();
+                const destDocRef = doc(db, 'salesPipeline', destColumnId, 'deals', dealId);
+                transaction.delete(sourceDocRef);
+                transaction.set(destDocRef, dealData);
+            });
+        }
+    } catch (error) {
+        console.error("Error moving deal: ", error);
     }
   };
   
@@ -312,6 +347,35 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
   
+  const updateProjectTaskColumn = async (taskId: string, sourceColumnId: string, destColumnId: string, destTasks: ProjectTask[]) => {
+    try {
+        if (sourceColumnId === destColumnId) {
+            const columnRef = doc(db, 'projectPipeline', destColumnId);
+            const tasksRef = collection(columnRef, 'tasks');
+            const batch = writeBatch(db);
+            destTasks.forEach(task => {
+                const taskRef = doc(tasksRef, task.id);
+                batch.set(taskRef, serializeDates(task));
+            });
+            await batch.commit();
+        } else {
+            await runTransaction(db, async (transaction) => {
+                const sourceDocRef = doc(db, 'projectPipeline', sourceColumnId, 'tasks', taskId);
+                const taskSnapshot = await transaction.get(sourceDocRef);
+                if (!taskSnapshot.exists()) {
+                    throw "Task does not exist!";
+                }
+                const taskData = taskSnapshot.data();
+                const destDocRef = doc(db, 'projectPipeline', destColumnId, 'tasks', taskId);
+                transaction.delete(sourceDocRef);
+                transaction.set(destDocRef, taskData);
+            });
+        }
+    } catch (error) {
+        console.error("Error moving task: ", error);
+    }
+  };
+
   const setTasks = async (newTasks: Task[]) => {
     const batch = writeBatch(db);
     const tasksCollection = collection(db, 'tasks');
@@ -330,14 +394,18 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const deleteTask = async (taskId: string) => {
-    await deleteDoc(doc(db, 'tasks', taskId));
+    try {
+      await deleteDoc(doc(db, 'tasks', taskId));
+    } catch (error) {
+      console.error("Error deleting task: ", error);
+    }
   };
 
   return (
     <AppContext.Provider value={{
       clients, setClients, addClient, deleteClient,
-      salesPipeline, setSalesPipeline, addDeal, deleteDeal,
-      projectPipeline, setProjectPipeline, addProject, deleteProjectTask,
+      salesPipeline, setSalesPipeline, addDeal, deleteDeal, updateDealColumn,
+      projectPipeline, setProjectPipeline, addProject, deleteProjectTask, updateProjectTaskColumn,
       tasks, setTasks, addTask, deleteTask
     }}>
       {children}

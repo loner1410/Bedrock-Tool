@@ -375,7 +375,7 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, setSalesPipeline, addClient, addDeal, addProject, deleteDeal } = useAppContext();
+  const { salesPipeline, setSalesPipeline, addClient, addDeal, addProject, deleteDeal, updateDealColumn } = useAppContext();
   const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
 
@@ -407,65 +407,75 @@ export default function SalesKanbanPage() {
   };
 
   const onDragEnd = (result: DropResult) => {
-    const { source, destination } = result;
+    const { source, destination, draggableId } = result;
     if (!destination) return;
-
-    const sourceColIndex = salesPipeline.findIndex(col => col.id === source.droppableId);
-    const destColIndex = salesPipeline.findIndex(col => col.id === destination.droppableId);
-    const sourceCol = salesPipeline[sourceColIndex];
-    const destCol = salesPipeline[destColIndex];
-
-    const sourceDeals = [...sourceCol.deals];
-    const [movedDeal] = sourceDeals.splice(source.index, 1);
-    const newPipeline = [...salesPipeline];
-
-    if (source.droppableId === destination.droppableId) {
-      sourceDeals.splice(destination.index, 0, movedDeal);
-      const newCol = { ...sourceCol, deals: sourceDeals };
-      newPipeline[sourceColIndex] = newCol;
-      setSalesPipeline(newPipeline);
-    } else {
-      const destDeals = [...destCol.deals];
-      destDeals.splice(destination.index, 0, movedDeal);
-      const newSourceCol = { ...sourceCol, deals: sourceDeals };
-      const newDestCol = { ...destCol, deals: destDeals };
-      newPipeline[sourceColIndex] = newSourceCol;
-      newPipeline[destColIndex] = newDestCol;
-      setSalesPipeline(newPipeline);
-      
-      if (destination.droppableId === 'closed-won') {
-          const newClient: Client = {
-              id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
-              companyName: movedDeal.companyName,
-              industry: movedDeal.industry,
-              city: movedDeal.city,
-              website: movedDeal.website,
-              companySize: movedDeal.companySize,
-              mainOfficeAddress: movedDeal.mainOfficeAddress,
-          };
-          addClient(newClient);
-
-        const newProject = {
-            id: `p${Math.random().toString(36).substr(2, 9)}`,
-            title: `New Project for ${movedDeal.companyName}`,
-            dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
-            assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
-            subtasks: [
-                { id: `st1-${movedDeal.id}`, title: 'Define project scope', completed: false },
-                { id: `st2-${movedDeal.id}`, title: 'Set key milestones', completed: false },
-                { id: `st3-${movedDeal.id}`, title: 'Establish high-level timeline', completed: false },
-            ],
-            comments: 0,
-            attachments: 0,
-        };
-        addProject(newProject);
-        
-        toast({
-            title: "Deal Won!",
-            description: `Client "${movedDeal.companyName}" and a new project have been created.`,
-        });
-      }
+  
+    if (
+      source.droppableId === destination.droppableId &&
+      source.index === destination.index
+    ) {
+      return;
     }
+  
+    // Optimistic UI Update
+    const sourceCol = salesPipeline.find(col => col.id === source.droppableId);
+    const destCol = salesPipeline.find(col => col.id === destination.droppableId);
+  
+    if (!sourceCol || !destCol) return;
+  
+    const sourceDeals = [...sourceCol.deals];
+    const destDeals = source.droppableId === destination.droppableId ? sourceDeals : [...destCol.deals];
+  
+    const [movedDeal] = sourceDeals.splice(source.index, 1);
+    destDeals.splice(destination.index, 0, movedDeal);
+  
+    const newPipeline = salesPipeline.map(col => {
+      if (col.id === source.droppableId) {
+        return { ...col, deals: sourceDeals };
+      }
+      if (col.id === destination.droppableId) {
+        return { ...col, deals: destDeals };
+      }
+      return col;
+    });
+  
+    // We don't call setSalesPipeline(newPipeline) because the onSnapshot listener will update the UI.
+  
+    // Persist change to Firestore
+    updateDealColumn(draggableId, source.droppableId, destination.droppableId, destDeals).then(() => {
+        if (destination.droppableId === 'closed-won') {
+            const newClient: Client = {
+                id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+                companyName: movedDeal.companyName,
+                industry: movedDeal.industry,
+                city: movedDeal.city,
+                website: movedDeal.website,
+                companySize: movedDeal.companySize,
+                mainOfficeAddress: movedDeal.mainOfficeAddress,
+            };
+            addClient(newClient);
+    
+            const newProject = {
+                id: `p${Math.random().toString(36).substr(2, 9)}`,
+                title: `New Project for ${movedDeal.companyName}`,
+                dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
+                assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
+                subtasks: [
+                    { id: `st1-${movedDeal.id}`, title: 'Define project scope', completed: false },
+                    { id: `st2-${movedDeal.id}`, title: 'Set key milestones', completed: false },
+                    { id: `st3-${movedDeal.id}`, title: 'Establish high-level timeline', completed: false },
+                ],
+                comments: 0,
+                attachments: 0,
+            };
+            addProject(newProject);
+            
+            toast({
+                title: "Deal Won!",
+                description: `Client "${movedDeal.companyName}" and a new project have been created.`,
+            });
+        }
+    });
   };
 
   return (
@@ -477,7 +487,7 @@ export default function SalesKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {salesPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
+              <Droppable key={column.id} droppableId={column.id}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}

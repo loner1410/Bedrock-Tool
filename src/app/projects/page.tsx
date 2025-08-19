@@ -286,7 +286,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
 
 
 export default function ProjectsKanbanPage() {
-  const { projectPipeline, setProjectPipeline, addProject, deleteProjectTask } = useAppContext();
+  const { projectPipeline, setProjectPipeline, addProject, deleteProjectTask, updateProjectTaskColumn } = useAppContext();
   const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
 
@@ -299,14 +299,13 @@ export default function ProjectsKanbanPage() {
   };
   
   const handleTaskUpdate = (updatedTask: ProjectTask) => {
-    setProjectPipeline(prevPipeline => 
-      prevPipeline.map(column => ({
-        ...column,
-        tasks: column.tasks.map(task => 
-          task.id === updatedTask.id ? updatedTask : task
-        ),
-      }))
-    );
+    const newPipeline = projectPipeline.map(column => ({
+      ...column,
+      tasks: column.tasks.map(task =>
+        task.id === updatedTask.id ? updatedTask : task
+      ),
+    }));
+    setProjectPipeline(newPipeline);
   };
 
   const handleTaskDelete = (taskId: string, columnId: string) => {
@@ -318,68 +317,62 @@ export default function ProjectsKanbanPage() {
   };
 
   const handleSubtaskToggle = (taskId: string, subtaskId: string) => {
-    setProjectPipeline(prevPipeline => {
-      const newPipeline = prevPipeline.map(column => ({
-        ...column,
-        tasks: column.tasks.map(task => {
-          if (task.id === taskId) {
-            return {
-              ...task,
-              subtasks: task.subtasks.map(subtask => {
-                if (subtask.id === subtaskId) {
-                  return { ...subtask, completed: !subtask.completed };
-                }
-                return subtask;
-              }),
-            };
-          }
-          return task;
-        }),
-      }));
-      return newPipeline;
-    });
+    const newPipeline = projectPipeline.map(column => ({
+      ...column,
+      tasks: column.tasks.map(task => {
+        if (task.id === taskId) {
+          const newSubtasks = task.subtasks.map(subtask => {
+            if (subtask.id === subtaskId) {
+              return { ...subtask, completed: !subtask.completed };
+            }
+            return subtask;
+          });
+          return { ...task, subtasks: newSubtasks };
+        }
+        return task;
+      }),
+    }));
+    setProjectPipeline(newPipeline);
   };
 
   const onDragEnd = (result: DropResult) => {
-    const { source, destination } = result;
+    const { source, destination, draggableId } = result;
 
-    if (!destination) {
+    if (!destination) return;
+
+    if (
+      source.droppableId === destination.droppableId &&
+      source.index === destination.index
+    ) {
       return;
     }
 
-    const sourceColIndex = projectPipeline.findIndex(col => col.id === source.droppableId);
-    const destColIndex = projectPipeline.findIndex(col => col.id === destination.droppableId);
-    const sourceCol = projectPipeline[sourceColIndex];
-    const destCol = projectPipeline[destColIndex];
+    // Optimistic UI Update
+    const sourceCol = projectPipeline.find(col => col.id === source.droppableId);
+    const destCol = projectPipeline.find(col => col.id === destination.droppableId);
 
-    const sourceTasks = [...sourceCol.tasks];
-    const [removed] = sourceTasks.splice(source.index, 1);
+    if (!sourceCol || !destCol) return;
     
-    const newPipeline = [...projectPipeline];
+    const sourceTasks = [...sourceCol.tasks];
+    const destTasks = source.droppableId === destination.droppableId ? sourceTasks : [...destCol.tasks];
+    
+    const [movedTask] = sourceTasks.splice(source.index, 1);
+    destTasks.splice(destination.index, 0, movedTask);
+    
+    const newPipeline = projectPipeline.map(col => {
+      if (col.id === source.droppableId) {
+        return { ...col, tasks: sourceTasks };
+      }
+      if (col.id === destination.droppableId) {
+        return { ...col, tasks: destTasks };
+      }
+      return col;
+    });
 
-    if (source.droppableId === destination.droppableId) {
-      sourceTasks.splice(destination.index, 0, removed);
-      const newCol = {
-        ...sourceCol,
-        tasks: sourceTasks,
-      };
-      newPipeline[sourceColIndex] = newCol;
-      setProjectPipeline(newPipeline);
-    } else {
-      const destTasks = [...destCol.tasks];
-      destTasks.splice(destination.index, 0, removed);
-      const newSourceCol = {
-        ...sourceCol,
-        tasks: sourceTasks,
-      };
-      const newDestCol = {
-        ...destCol,
-        tasks: destTasks,
-      };
-      newPipeline[sourceColIndex] = newSourceCol;
-      newPipeline[destColIndex] = newDestCol;
-      setProjectPipeline(newPipeline);
-    }
+    // We don't call setProjectPipeline(newPipeline) because the onSnapshot listener will update the UI.
+
+    // Persist change to Firestore
+    updateProjectTaskColumn(draggableId, source.droppableId, destination.droppableId, destTasks);
   };
 
 
@@ -392,7 +385,7 @@ export default function ProjectsKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {projectPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
+              <Droppable key={column.id} droppableId={column.id}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}
