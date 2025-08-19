@@ -3,7 +3,7 @@
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, updateDoc, query, orderBy } from 'firebase/firestore';
+import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, updateDoc, query, orderBy, getDoc } from 'firebase/firestore';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
 
 // Initial Data
@@ -245,19 +245,23 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const deleteDeal = async (dealId: string, columnId: string) => {
-    const batch = writeBatch(db);
-    const dealRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
-    batch.delete(dealRef);
+    try {
+        const batch = writeBatch(db);
+        const dealRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
+        batch.delete(dealRef);
 
-    const targetColumn = salesPipeline.find(c => c.id === columnId);
-    if (targetColumn) {
-        const remainingDeals = targetColumn.deals.filter(d => d.id !== dealId);
-        remainingDeals.forEach((deal, index) => {
-            const docRef = doc(db, 'salesPipeline', columnId, 'deals', deal.id);
-            batch.update(docRef, { order: index });
-        });
+        const targetColumn = salesPipeline.find(c => c.id === columnId);
+        if (targetColumn) {
+            const remainingDeals = targetColumn.deals.filter(d => d.id !== dealId);
+            remainingDeals.forEach((deal, index) => {
+                const docRef = doc(db, 'salesPipeline', columnId, 'deals', deal.id);
+                batch.update(docRef, { order: index });
+            });
+        }
+        await batch.commit();
+    } catch (error) {
+        console.error("Error deleting deal: ", error);
     }
-    await batch.commit();
   };
   
   const reorderSalesPipeline = async (
@@ -321,19 +325,23 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const deleteProjectTask = async (taskId: string, columnId: string) => {
-    const batch = writeBatch(db);
-    const taskRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
-    batch.delete(taskRef);
+    try {
+        const batch = writeBatch(db);
+        const taskRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
+        batch.delete(taskRef);
 
-    const targetColumn = projectPipeline.find(c => c.id === columnId);
-    if (targetColumn) {
-        const remainingTasks = targetColumn.tasks.filter(t => t.id !== taskId);
-        remainingTasks.forEach((task, index) => {
-            const docRef = doc(db, 'projectPipeline', columnId, 'tasks', task.id);
-            batch.update(docRef, { order: index });
-        });
+        const targetColumn = projectPipeline.find(c => c.id === columnId);
+        if (targetColumn) {
+            const remainingTasks = targetColumn.tasks.filter(t => t.id !== taskId);
+            remainingTasks.forEach((task, index) => {
+                const docRef = doc(db, 'projectPipeline', columnId, 'tasks', task.id);
+                batch.update(docRef, { order: index });
+            });
+        }
+        await batch.commit();
+    } catch (error) {
+        console.error("Error deleting project task: ", error);
     }
-    await batch.commit();
   };
   
   const reorderProjectPipeline = async (
