@@ -183,12 +183,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     await setDoc(clientRef, serializeDates(client));
   };
   
-  const setClients = async (clients: Client[]) => {
+  const setClients = async (newClients: Client[]) => {
     const batch = writeBatch(db);
     const clientsCollection = collection(db, 'clients');
     const snapshot = await getDocs(clientsCollection);
     snapshot.docs.forEach(doc => batch.delete(doc.ref));
-    clients.forEach(client => {
+    newClients.forEach(client => {
       const docRef = doc(clientsCollection, client.id);
       batch.set(docRef, serializeDates(client));
     });
@@ -209,11 +209,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addDeal = async (deal: Deal) => {
-    const pipeline = [...salesPipeline];
-    const proposalSentColumn = pipeline.find(col => col.id === 'proposal-sent');
+    const newPipeline = salesPipeline.map(c => ({...c, deals: [...c.deals]}));
+    const proposalSentColumn = newPipeline.find(col => col.id === 'proposal-sent');
     if (proposalSentColumn) {
       proposalSentColumn.deals.unshift(deal);
-      await setSalesPipeline(pipeline);
+      await setSalesPipeline(newPipeline);
     }
   };
 
@@ -251,12 +251,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     await setProjectPipeline(newPipeline);
   };
   
-  const setTasks = async (tasks: Task[]) => {
+  const setTasks = async (newTasks: Task[]) => {
     const batch = writeBatch(db);
     const tasksCollection = collection(db, 'tasks');
     const snapshot = await getDocs(tasksCollection);
     snapshot.docs.forEach(doc => batch.delete(doc.ref));
-    tasks.forEach(task => {
+    newTasks.forEach(task => {
       const docRef = doc(tasksCollection, task.id);
       batch.set(docRef, serializeDates(task));
     });

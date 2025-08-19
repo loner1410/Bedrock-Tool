@@ -375,20 +375,12 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Deal) => void }) {
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, setSalesPipeline, clients, addClient, addProject, deleteDeal } = useAppContext();
+  const { salesPipeline, setSalesPipeline, clients, addClient, addDeal, addProject, deleteDeal } = useAppContext();
   const { toast } = useToast();
 
   const handleDealAdd = (deal: Deal) => {
-    setSalesPipeline((prevPipeline) => {
-      const newPipeline = [...prevPipeline];
-      const proposalSentColumn = newPipeline.find(col => col.id === 'proposal-sent');
-      if (proposalSentColumn) {
-        proposalSentColumn.deals.unshift(deal);
-      }
-      return newPipeline;
-    });
+    addDeal(deal);
 
-    // Automatically add a new client if one doesn't exist
     if (!clients.some(c => c.companyName === deal.companyName)) {
         const newClient: Client = {
             id: `CLI-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
@@ -408,14 +400,13 @@ export default function SalesKanbanPage() {
   };
 
   const handleDealUpdate = (updatedDeal: Deal) => {
-    setSalesPipeline(prevPipeline => 
-      prevPipeline.map(column => ({
-        ...column,
-        deals: column.deals.map(deal => 
-          deal.id === updatedDeal.id ? updatedDeal : deal
-        ),
-      }))
-    );
+    const newPipeline = salesPipeline.map(column => ({
+      ...column,
+      deals: column.deals.map(deal => 
+        deal.id === updatedDeal.id ? updatedDeal : deal
+      ),
+    }));
+    setSalesPipeline(newPipeline);
   };
 
   const handleDealDelete = (dealId: string) => {
@@ -498,7 +489,7 @@ export default function SalesKanbanPage() {
       <DragDropContext onDragEnd={onDragEnd}>
         <KanbanBoard>
           {salesPipeline.map((column) => (
-            <Droppable key={column.id} droppableId={column.id}>
+            <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
               {(provided) => (
                 <KanbanColumn
                   ref={provided.innerRef}
