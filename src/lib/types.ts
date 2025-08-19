@@ -46,6 +46,7 @@ export type Deal = {
   };
   meetingDate?: Date;
   meetingNotes?: string;
+  order: number;
 };
 
 export type SalesPipelineColumn = {
@@ -63,6 +64,7 @@ export type ProjectTask = {
   subtasks: Subtask[];
   comments: number;
   attachments: number;
+  order: number;
 };
 
 export type ProjectPipelineColumn = {

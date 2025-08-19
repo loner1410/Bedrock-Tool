@@ -234,6 +234,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
       subtasks: values.subtasks,
       comments: 0,
       attachments: 0,
+      order: 0, // Will be set correctly in addProject
     };
     onTaskAdd(newTask);
     setOpen(false);
@@ -286,7 +287,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
 
 
 export default function ProjectsKanbanPage() {
-  const { projectPipeline, setProjectPipeline, addProject, deleteProjectTask, updateProjectTaskColumn } = useAppContext();
+  const { projectPipeline, setProjectPipeline, addProject, deleteProjectTask, reorderProjectPipeline } = useAppContext();
   const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
 
@@ -338,41 +339,11 @@ export default function ProjectsKanbanPage() {
   const onDragEnd = (result: DropResult) => {
     const { source, destination, draggableId } = result;
 
-    if (!destination) return;
-
-    if (
-      source.droppableId === destination.droppableId &&
-      source.index === destination.index
-    ) {
+    if (!destination || (source.droppableId === destination.droppableId && source.index === destination.index)) {
       return;
     }
 
-    // Optimistic UI Update
-    const sourceCol = projectPipeline.find(col => col.id === source.droppableId);
-    const destCol = projectPipeline.find(col => col.id === destination.droppableId);
-
-    if (!sourceCol || !destCol) return;
-    
-    const sourceTasks = [...sourceCol.tasks];
-    const destTasks = source.droppableId === destination.droppableId ? sourceTasks : [...destCol.tasks];
-    
-    const [movedTask] = sourceTasks.splice(source.index, 1);
-    destTasks.splice(destination.index, 0, movedTask);
-    
-    const newPipeline = projectPipeline.map(col => {
-      if (col.id === source.droppableId) {
-        return { ...col, tasks: sourceTasks };
-      }
-      if (col.id === destination.droppableId) {
-        return { ...col, tasks: destTasks };
-      }
-      return col;
-    });
-
-    // We don't call setProjectPipeline(newPipeline) because the onSnapshot listener will update the UI.
-
-    // Persist change to Firestore
-    updateProjectTaskColumn(draggableId, source.droppableId, destination.droppableId, destTasks);
+    reorderProjectPipeline(projectPipeline, source, destination, draggableId);
   };
 
 
@@ -385,7 +356,7 @@ export default function ProjectsKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {projectPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id}>
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}
