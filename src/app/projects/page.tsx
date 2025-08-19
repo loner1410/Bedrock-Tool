@@ -26,7 +26,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -49,25 +48,31 @@ type ProjectPipelineColumn = {
 
 const initialProjectPipeline: ProjectPipelineColumn[] = [
   {
-    id: 'backlog',
-    title: 'Backlog',
+    id: 'scoping',
+    title: 'Scoping',
     tasks: [
-      { id: 'p1', title: 'Design new dashboard layout', dueDate: new Date('2024-08-15'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'DP', name: 'Diana' }], subtasks: [], comments: 0, attachments: 0 },
-      { id: 'p2', title: 'Develop user authentication flow', dueDate: new Date('2024-08-20'), assignees: [], subtasks: [{id: 's1', title: 'API endpoints', completed: false}, {id: 's2', title: 'UI components', completed: false}], comments: 2, attachments: 1 },
+      { id: 'p1', title: 'Define project scope for Innovate Inc.', dueDate: new Date('2024-08-15'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'DP', name: 'Diana' }], subtasks: [], comments: 0, attachments: 0 },
     ],
   },
   {
-    id: 'in-progress',
-    title: 'In Progress',
+    id: 'planning',
+    title: 'Planning',
     tasks: [
-      { id: 'p3', title: 'Build API for data integration', dueDate: new Date('2024-08-10'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'CB', name: 'Charlie' }, { avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ', name: 'Alice' }], subtasks: [{id: 's3', title: 'Schema design', completed: true}, {id: 's4', title: 'Endpoint implementation', completed: true}, {id: 's5', title: 'Testing', completed: false}], comments: 5, attachments: 3 },
+      { id: 'p2', title: 'Break down milestones for Tech Solutions', dueDate: new Date('2024-08-20'), assignees: [], subtasks: [{id: 's1', title: 'API endpoints', completed: false}, {id: 's2', title: 'UI components', completed: false}], comments: 2, attachments: 1 },
     ],
   },
   {
-    id: 'in-review',
-    title: 'In Review',
+    id: 'executing',
+    title: 'Executing',
     tasks: [
-      { id: 'p4', title: 'Create marketing landing page', dueDate: new Date('2024-08-05'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW', name: 'Bob' }], subtasks: [{id: 's6', title: 'Copywriting', completed: true}, {id: 's7', title: 'Design mockups', completed: true}], comments: 1, attachments: 2 },
+      { id: 'p3', title: 'Build API for Data Systems integration', dueDate: new Date('2024-08-10'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'CB', name: 'Charlie' }, { avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ', name: 'Alice' }], subtasks: [{id: 's3', title: 'Schema design', completed: true}, {id: 's4', title: 'Endpoint implementation', completed: true}, {id: 's5', title: 'Testing', completed: false}], comments: 5, attachments: 3 },
+    ],
+  },
+  {
+    id: 'closing',
+    title: 'Closing',
+    tasks: [
+        { id: 'p4', title: 'Prepare "before and after" report for Growth Co.', dueDate: new Date('2024-08-05'), assignees: [{ avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW', name: 'Bob' }], subtasks: [{id: 's6', title: 'Copywriting', completed: true}, {id: 's7', title: 'Design mockups', completed: true}], comments: 1, attachments: 2 },
     ],
   },
   {
@@ -211,7 +216,7 @@ export default function ProjectsKanbanPage() {
   const handleTaskAdd = (task: ProjectTask) => {
     setProjectPipeline((prevPipeline) => {
       const newPipeline = [...prevPipeline];
-      const backlogColumn = newPipeline.find(col => col.id === 'backlog');
+      const backlogColumn = newPipeline.find(col => col.id === 'scoping');
       if (backlogColumn) {
         backlogColumn.tasks.unshift(task);
       }
