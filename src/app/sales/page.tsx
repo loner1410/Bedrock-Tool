@@ -373,7 +373,7 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id' | 'ord
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, addClient, addProject } = useAppContext();
+  const { salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, handleDealWon } = useAppContext();
   const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
 
@@ -400,48 +400,20 @@ export default function SalesKanbanPage() {
   const onDragEnd = (result: DropResult) => {
     const { source, destination, draggableId } = result;
   
-    if (!destination || (source.droppableId === destination.droppableId && source.index === destination.index)) {
-      return;
-    }
+    if (!destination) return;
   
-    const startCol = salesPipeline.find(col => col.id === source.droppableId);
-    const endCol = salesPipeline.find(col => col.id === destination.droppableId);
-    if (!startCol || !endCol) return;
-
-    const movedDeal = startCol.deals.find(d => d.id === draggableId);
-    if (!movedDeal) return;
-
-    reorderSalesPipeline(source, destination, draggableId);
-
     if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
-        const newClient = {
-            companyName: movedDeal.companyName,
-            industry: movedDeal.industry,
-            city: movedDeal.city,
-            website: movedDeal.website,
-            companySize: movedDeal.companySize,
-            mainOfficeAddress: movedDeal.mainOfficeAddress,
-        };
-        addClient(newClient);
-
-        const newProject = {
-            title: `New Project for ${movedDeal.companyName}`,
-            dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
-            assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
-            subtasks: [
-                { id: `st1-${movedDeal.id}`, title: 'Define project scope', completed: false },
-                { id: `st2-${movedDeal.id}`, title: 'Set key milestones', completed: false },
-                { id: `st3-${movedDeal.id}`, title: 'Establish high-level timeline', completed: false },
-            ],
-            comments: 0,
-            attachments: 0,
-        };
-        addProject(newProject);
-        
-        toast({
-            title: "Deal Won!",
-            description: `Client "${movedDeal.companyName}" and a new project have been created.`,
-        });
+      const sourceColumn = salesPipeline.find(c => c.id === source.droppableId);
+      const dealToMove = sourceColumn?.deals.find(d => d.id === draggableId);
+      
+      if (dealToMove) {
+        handleDealWon(dealToMove, source.droppableId);
+      }
+    } else {
+      if (source.droppableId === destination.droppableId && source.index === destination.index) {
+        return;
+      }
+      reorderSalesPipeline(salesPipeline, source, destination, draggableId);
     }
   };
   
