@@ -1,7 +1,7 @@
 
 'use client';
 
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { useAppContext } from '@/context/app-context';
@@ -9,9 +9,11 @@ import { useAppContext } from '@/context/app-context';
 export default function DashboardPage() {
   const { salesPipeline, projectPipeline } = useAppContext();
 
-  const salesData = salesPipeline.map((column) => ({
-    name: column.title,
-    deals: column.deals.length,
+  const salesData = salesPipeline
+    .filter(column => column.id !== 'closed-lost')
+    .map((column) => ({
+      name: column.title,
+      deals: column.deals.length,
   }));
   
   const projectData = projectPipeline.map((column) => ({
@@ -22,7 +24,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader title="Dashboard" />
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Sales Pipeline Overview</CardTitle>
@@ -31,8 +33,9 @@ export default function DashboardPage() {
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={salesData}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" />
+                <XAxis dataKey="name" angle={-45} textAnchor="end" height={60} />
                 <YAxis allowDecimals={false} />
+                <Tooltip />
                 <Bar dataKey="deals" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -46,8 +49,9 @@ export default function DashboardPage() {
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={projectData}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" />
+                <XAxis dataKey="name" angle={-45} textAnchor="end" height={60} />
                 <YAxis allowDecimals={false} />
+                <Tooltip />
                 <Bar dataKey="tasks" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
