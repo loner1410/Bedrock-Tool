@@ -405,7 +405,7 @@ export default function SalesKanbanPage() {
       return;
     }
   
-    reorderSalesPipeline(salesPipeline, source, destination, draggableId);
+    reorderSalesPipeline(source, destination, draggableId);
 
     if (destination.droppableId === 'closed-won') {
         const sourceCol = salesPipeline.find(col => col.id === source.droppableId);

@@ -326,7 +326,7 @@ export default function ProjectsKanbanPage() {
       return;
     }
 
-    reorderProjectPipeline(projectPipeline, source, destination, draggableId);
+    reorderProjectPipeline(source, destination, draggableId);
   };
 
 
