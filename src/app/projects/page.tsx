@@ -1,7 +1,7 @@
 
 'use client';
 
-import { MoreHorizontal, PlusCircle, Calendar, MessageCircle, Paperclip } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Calendar, MessageCircle, Paperclip, Trash2 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,19 +22,25 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { useForm } from 'react-hook-form';
+import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAppContext } from '@/context/app-context';
-import { ProjectTask, ProjectPipelineColumn } from '@/lib/types';
+import { ProjectTask, ProjectPipelineColumn, Subtask } from '@/lib/types';
 
 
 const taskSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
+  subtasks: z.array(z.object({
+    id: z.string(),
+    title: z.string().min(1, { message: 'Subtask title cannot be empty.' }),
+    completed: z.boolean(),
+  })),
 });
 
 function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, onTaskUpdate: (task: ProjectTask) => void, children: React.ReactNode }) {
@@ -44,7 +50,13 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, o
     resolver: zodResolver(taskSchema),
     defaultValues: {
       title: task.title,
+      subtasks: task.subtasks || [],
     },
+  });
+
+  const { fields, append, remove } = useFieldArray({
+    control: form.control,
+    name: "subtasks",
   });
 
   function onSubmit(values: z.infer<typeof taskSchema>) {
@@ -60,7 +72,7 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, o
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>Edit Task</DialogTitle>
           <DialogDescription>
@@ -82,6 +94,39 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: ProjectTask, o
                 </FormItem>
               )}
             />
+
+            <div>
+              <FormLabel>Subtasks</FormLabel>
+              <div className="space-y-2 mt-2">
+                {fields.map((field, index) => (
+                   <FormField
+                   key={field.id}
+                   control={form.control}
+                   name={`subtasks.${index}.title`}
+                   render={({ field: subtaskField }) => (
+                     <FormItem className="flex items-center gap-2">
+                       <FormControl>
+                         <Input {...subtaskField} />
+                       </FormControl>
+                       <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}>
+                         <Trash2 className="w-4 h-4 text-destructive" />
+                       </Button>
+                     </FormItem>
+                   )}
+                 />
+                ))}
+              </div>
+               <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => append({ id: `st${Math.random().toString(36).substr(2, 9)}`, title: '', completed: false })}
+              >
+                Add Subtask
+              </Button>
+            </div>
+            
             <DialogFooter>
               <Button type="submit">Save Changes</Button>
             </DialogFooter>
@@ -170,6 +215,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
     resolver: zodResolver(taskSchema),
     defaultValues: {
       title: "",
+      subtasks: [],
     },
   });
 
@@ -179,7 +225,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: ProjectTask) => void }
       title: values.title,
       dueDate: new Date(),
       assignees: [],
-      subtasks: [],
+      subtasks: values.subtasks,
       comments: 0,
       attachments: 0,
     };
