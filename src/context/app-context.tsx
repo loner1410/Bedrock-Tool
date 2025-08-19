@@ -230,10 +230,18 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const addClient = async (clientData: Omit<Client, 'id'>) => {
+    const originalClients = [...clients];
     const newId = `CLI-${Date.now()}`;
     const client: Client = { ...clientData, id: newId };
-    const clientRef = doc(db, 'clients', client.id);
-    await setDoc(clientRef, serializeDates(client));
+    setClients(prev => [...prev, client]);
+    try {
+      const clientRef = doc(db, 'clients', client.id);
+      await setDoc(clientRef, serializeDates(client));
+    } catch (error) {
+        console.error("Error adding client: ", error);
+        setClients(originalClients);
+        toast({ title: 'Error', description: 'Failed to add client.', variant: 'destructive' });
+    }
   };
   
   const deleteClient = async (clientId: string) => {
@@ -249,7 +257,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addDeal = async (dealData: Omit<Deal, 'id' | 'order'>) => {
-    const targetColumn = salesPipeline.find(c => c.id === 'proposal-sent');
+    const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
+    
+    const newPipeline = JSON.parse(JSON.stringify(salesPipeline));
+    const targetColumn = newPipeline.find((c: SalesPipelineColumn) => c.id === 'proposal-sent');
     if (!targetColumn) {
         console.error("Default column not found!");
         return;
@@ -257,13 +268,40 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const newOrder = targetColumn.deals.length;
     const newId = `DEAL-${Date.now()}`;
     const deal: Deal = { ...dealData, id: newId, order: newOrder };
-    const dealRef = doc(db, 'salesPipeline', 'proposal-sent', 'deals', deal.id);
-    await setDoc(dealRef, serializeDates(deal));
+    targetColumn.deals.push(deal);
+    setSalesPipeline(newPipeline);
+    
+    try {
+        const dealRef = doc(db, 'salesPipeline', 'proposal-sent', 'deals', deal.id);
+        await setDoc(dealRef, serializeDates(deal));
+    } catch (error) {
+        console.error("Error adding deal: ", error);
+        setSalesPipeline(originalPipeline);
+        toast({ title: 'Error', description: 'Failed to add deal.', variant: 'destructive' });
+    }
   };
 
   const updateDeal = async (dealId: string, columnId: string, updatedData: Partial<Deal>) => {
-    const dealRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
-    await updateDoc(dealRef, serializeDates(updatedData));
+    const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
+    
+    const newPipeline = JSON.parse(JSON.stringify(salesPipeline));
+    const targetColumn = newPipeline.find((c: SalesPipelineColumn) => c.id === columnId);
+    if (targetColumn) {
+        const dealIndex = targetColumn.deals.findIndex((d: Deal) => d.id === dealId);
+        if (dealIndex > -1) {
+            targetColumn.deals[dealIndex] = { ...targetColumn.deals[dealIndex], ...updatedData };
+            setSalesPipeline(newPipeline);
+        }
+    }
+    
+    try {
+        const dealRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
+        await updateDoc(dealRef, serializeDates(updatedData));
+    } catch (error) {
+        console.error("Error updating deal: ", error);
+        setSalesPipeline(originalPipeline);
+        toast({ title: 'Error', description: 'Failed to update deal.', variant: 'destructive' });
+    }
   };
 
   const deleteDeal = async (dealId: string, columnId: string) => {
@@ -303,67 +341,134 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
   
   const reorderSalesPipeline = async (source: DropResult['source'], destination: DropResult['destination'], draggableId: string) => {
-      if (!destination) return;
-      const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
-      
-      const newPipeline = JSON.parse(JSON.stringify(salesPipeline));
-      const sourceCol = newPipeline.find((c: SalesPipelineColumn) => c.id === source.droppableId);
-      const destCol = newPipeline.find((c: SalesPipelineColumn) => c.id === destination.droppableId);
+    if (!destination) return;
+    const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
 
-      if (!sourceCol || !destCol) return;
+    const newPipeline = JSON.parse(JSON.stringify(salesPipeline));
+    const sourceCol = newPipeline.find((c: SalesPipelineColumn) => c.id === source.droppableId);
+    const destCol = newPipeline.find((c: SalesPipelineColumn) => c.id === destination.droppableId);
+    if (!sourceCol || !destCol) return;
 
-      const [movedItem] = sourceCol.deals.splice(source.index, 1);
-      destCol.deals.splice(destination.index, 0, movedItem);
+    const [movedItem] = sourceCol.deals.splice(source.index, 1);
+    destCol.deals.splice(destination.index, 0, movedItem);
 
-      setSalesPipeline(newPipeline);
-      
-      try {
-          await runTransaction(db, async (transaction) => {
-              const sourceColRef = doc(db, 'salesPipeline', source.droppableId);
-              const destColRef = doc(db, 'salesPipeline', destination.droppableId);
+    sourceCol.deals.forEach((deal: Deal, index: number) => deal.order = index);
+    destCol.deals.forEach((deal: Deal, index: number) => deal.order = index);
 
-              if (source.droppableId === destination.droppableId) {
-                  const deals = destCol.deals;
-                  deals.forEach((deal: Deal, index: number) => {
-                      transaction.update(doc(destColRef, 'deals', deal.id), { order: index });
-                  });
-              } else {
-                  const movedDealRef = doc(sourceColRef, 'deals', draggableId);
-                  transaction.delete(movedDealRef);
-                  
-                  sourceCol.deals.forEach((deal: Deal, index: number) => {
-                      transaction.update(doc(sourceColRef, 'deals', deal.id), { order: index });
-                  });
-                  
-                  destCol.deals.forEach((deal: Deal, index: number) => {
-                      if (deal.id === draggableId) {
-                           transaction.set(doc(destColRef, 'deals', deal.id), serializeDates({ ...deal, order: index }));
-                      } else {
-                          transaction.update(doc(destColRef, 'deals', deal.id), { order: index });
-                      }
-                  });
-              }
-          });
-      } catch (error) {
-          console.error("Firestore transaction failed: ", error);
-          setSalesPipeline(originalPipeline);
-          toast({ title: 'Error', description: 'Failed to reorder deals.', variant: 'destructive' });
-      }
+    setSalesPipeline(newPipeline);
+
+    try {
+        const batch = writeBatch(db);
+        if (source.droppableId === destination.droppableId) {
+            destCol.deals.forEach((deal: Deal) => {
+                const dealRef = doc(db, 'salesPipeline', destCol.id, 'deals', deal.id);
+                batch.update(dealRef, { order: deal.order });
+            });
+        } else {
+            const movedDealRef = doc(db, 'salesPipeline', source.droppableId, 'deals', draggableId);
+            const newDealRef = doc(db, 'salesPipeline', destination.droppableId, 'deals', draggableId);
+            
+            batch.delete(movedDealRef);
+            batch.set(newDealRef, serializeDates(movedItem));
+
+            sourceCol.deals.forEach((deal: Deal) => {
+                const dealRef = doc(db, 'salesPipeline', sourceCol.id, 'deals', deal.id);
+                batch.update(dealRef, { order: deal.order });
+            });
+            destCol.deals.forEach((deal: Deal) => {
+                const dealRef = doc(db, 'salesPipeline', destCol.id, 'deals', deal.id);
+                batch.update(dealRef, { order: deal.order });
+            });
+        }
+        await batch.commit();
+
+        if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
+            const clientExists = clients.some(c => c.companyName === movedItem.companyName);
+            let toastDescription = '';
+            
+            if (!clientExists) {
+                await addClient({
+                    companyName: movedItem.companyName,
+                    industry: movedItem.industry,
+                    city: movedItem.city,
+                    website: movedItem.website,
+                    companySize: movedItem.companySize,
+                    mainOfficeAddress: movedItem.mainOfficeAddress,
+                });
+                toastDescription = `New client "${movedItem.companyName}" created.`;
+            } else {
+                toastDescription = `Existing client "${movedItem.companyName}" used.`;
+            }
+
+            await addProject({
+                title: `New Project for ${movedItem.companyName}`,
+                dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
+                assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
+                subtasks: [
+                    { id: `st1-${movedItem.id}`, title: 'Define project scope', completed: false },
+                    { id: `st2-${movedItem.id}`, title: 'Set key milestones', completed: false },
+                    { id: `st3-${movedItem.id}`, title: 'Establish high-level timeline', completed: false },
+                ],
+                comments: 0,
+                attachments: 0,
+            });
+            
+            toast({
+                title: "Deal Won!",
+                description: `${toastDescription} A new project has also been created.`,
+            });
+        }
+    } catch (error) {
+        console.error("Firestore transaction failed: ", error);
+        setSalesPipeline(originalPipeline);
+        toast({ title: 'Error', description: 'Failed to reorder deals.', variant: 'destructive' });
+    }
   };
   
   const addProject = async (projectData: Omit<ProjectTask, 'id' | 'order'>) => {
-    const targetColumn = projectPipeline.find(c => c.id === 'scoping');
+    const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
+
+    const newPipeline = JSON.parse(JSON.stringify(projectPipeline));
+    const targetColumn = newPipeline.find((c: ProjectPipelineColumn) => c.id === 'scoping');
     if (!targetColumn) return;
+
     const newOrder = targetColumn.tasks.length;
     const newId = `PROJ-${Date.now()}`;
     const project: ProjectTask = { ...projectData, id: newId, order: newOrder };
-    const projectRef = doc(db, 'projectPipeline', 'scoping', 'tasks', project.id);
-    await setDoc(projectRef, serializeDates(project));
+    targetColumn.tasks.push(project);
+    setProjectPipeline(newPipeline);
+    
+    try {
+        const projectRef = doc(db, 'projectPipeline', 'scoping', 'tasks', project.id);
+        await setDoc(projectRef, serializeDates(project));
+    } catch (error) {
+        console.error("Error adding project: ", error);
+        setProjectPipeline(originalPipeline);
+        toast({ title: 'Error', description: 'Failed to add project.', variant: 'destructive' });
+    }
   };
 
   const updateProjectTask = async (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => {
-    const taskRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
-    await updateDoc(taskRef, serializeDates(updatedData));
+    const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
+
+    const newPipeline = JSON.parse(JSON.stringify(projectPipeline));
+    const targetColumn = newPipeline.find((c: ProjectPipelineColumn) => c.id === columnId);
+    if (targetColumn) {
+        const taskIndex = targetColumn.tasks.findIndex((t: ProjectTask) => t.id === taskId);
+        if (taskIndex > -1) {
+            targetColumn.tasks[taskIndex] = { ...targetColumn.tasks[taskIndex], ...updatedData };
+            setProjectPipeline(newPipeline);
+        }
+    }
+
+    try {
+        const taskRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
+        await updateDoc(taskRef, serializeDates(updatedData));
+    } catch (error) {
+        console.error("Error updating project task: ", error);
+        setProjectPipeline(originalPipeline);
+        toast({ title: 'Error', description: 'Failed to update task.', variant: 'destructive' });
+    }
   };
 
   const deleteProjectTask = async (taskId: string, columnId: string) => {
@@ -406,64 +511,82 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     destination: DropResult['destination'],
     draggableId: string
   ) => {
-      if (!destination) return;
-      const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
-      
-      const newPipeline = JSON.parse(JSON.stringify(projectPipeline));
-      const sourceCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === source.droppableId);
-      const destCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === destination.droppableId);
+    if (!destination) return;
+    const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
+    
+    const newPipeline = JSON.parse(JSON.stringify(projectPipeline));
+    const sourceCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === source.droppableId);
+    const destCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === destination.droppableId);
 
-      if (!sourceCol || !destCol) return;
+    if (!sourceCol || !destCol) return;
 
-      const [movedItem] = sourceCol.tasks.splice(source.index, 1);
-      destCol.tasks.splice(destination.index, 0, movedItem);
+    const [movedItem] = sourceCol.tasks.splice(source.index, 1);
+    destCol.tasks.splice(destination.index, 0, movedItem);
 
-      setProjectPipeline(newPipeline);
+    sourceCol.tasks.forEach((task: ProjectTask, index: number) => task.order = index);
+    destCol.tasks.forEach((task: ProjectTask, index: number) => task.order = index);
 
-      try {
-          await runTransaction(db, async (transaction) => {
-              const sourceColRef = doc(db, 'projectPipeline', source.droppableId);
-              const destColRef = doc(db, 'projectPipeline', destination.droppableId);
+    setProjectPipeline(newPipeline);
 
-              if (source.droppableId === destination.droppableId) {
-                  const tasks = destCol.tasks;
-                  tasks.forEach((task: ProjectTask, index: number) => {
-                      transaction.update(doc(destColRef, 'tasks', task.id), { order: index });
-                  });
-              } else {
-                  const movedTaskRef = doc(sourceColRef, 'tasks', draggableId);
-                  transaction.delete(movedTaskRef);
-                  
-                  sourceCol.tasks.forEach((task: ProjectTask, index: number) => {
-                      transaction.update(doc(sourceColRef, 'tasks', task.id), { order: index });
-                  });
-                  
-                  destCol.tasks.forEach((task: ProjectTask, index: number) => {
-                      if (task.id === draggableId) {
-                           transaction.set(doc(destColRef, 'tasks', task.id), serializeDates({ ...task, order: index }));
-                      } else {
-                          transaction.update(doc(destColRef, 'tasks', task.id), { order: index });
-                      }
-                  });
-              }
-          });
-      } catch (error) {
-          console.error("Firestore transaction failed: ", error);
-          setProjectPipeline(originalPipeline);
-          toast({ title: 'Error', description: 'Failed to reorder tasks.', variant: 'destructive' });
-      }
+    try {
+        const batch = writeBatch(db);
+        if (source.droppableId === destination.droppableId) {
+            destCol.tasks.forEach((task: ProjectTask) => {
+                const taskRef = doc(db, 'projectPipeline', destCol.id, 'tasks', task.id);
+                batch.update(taskRef, { order: task.order });
+            });
+        } else {
+            const movedTaskRef = doc(db, 'projectPipeline', source.droppableId, 'tasks', draggableId);
+            const newTaskRef = doc(db, 'projectPipeline', destination.droppableId, 'tasks', draggableId);
+            
+            batch.delete(movedTaskRef);
+            batch.set(newTaskRef, serializeDates(movedItem));
+
+            sourceCol.tasks.forEach((task: ProjectTask) => {
+                const taskRef = doc(db, 'projectPipeline', sourceCol.id, 'tasks', task.id);
+                batch.update(taskRef, { order: task.order });
+            });
+            destCol.tasks.forEach((task: ProjectTask) => {
+                const taskRef = doc(db, 'projectPipeline', destCol.id, 'tasks', task.id);
+                batch.update(taskRef, { order: task.order });
+            });
+        }
+        await batch.commit();
+    } catch (error) {
+        console.error("Firestore transaction failed: ", error);
+        setProjectPipeline(originalPipeline);
+        toast({ title: 'Error', description: 'Failed to reorder tasks.', variant: 'destructive' });
+    }
   };
 
   const addTask = async (taskData: Omit<Task, 'id'>) => {
+    const originalTasks = [...tasks];
     const newId = `TASK-${Date.now()}`;
     const task: Task = { ...taskData, id: newId };
-    const taskRef = doc(db, 'tasks', task.id);
-    await setDoc(taskRef, serializeDates(task));
+    setTasks(prev => [...prev, task]);
+
+    try {
+        const taskRef = doc(db, 'tasks', task.id);
+        await setDoc(taskRef, serializeDates(task));
+    } catch (error) {
+        console.error("Error adding task: ", error);
+        setTasks(originalTasks);
+        toast({ title: 'Error', description: 'Failed to add task.', variant: 'destructive' });
+    }
   };
 
   const updateTask = async (taskId: string, updatedData: Partial<Task>) => {
-    const taskRef = doc(db, 'tasks', taskId);
-    await updateDoc(taskRef, serializeDates(updatedData));
+    const originalTasks = [...tasks];
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, ...updatedData } : t));
+    
+    try {
+        const taskRef = doc(db, 'tasks', taskId);
+        await updateDoc(taskRef, serializeDates(updatedData));
+    } catch (error) {
+        console.error("Error updating task: ", error);
+        setTasks(originalTasks);
+        toast({ title: 'Error', description: 'Failed to update task.', variant: 'destructive' });
+    }
   };
 
   const deleteTask = async (taskId: string) => {
