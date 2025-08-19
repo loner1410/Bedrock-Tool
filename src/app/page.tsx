@@ -48,38 +48,43 @@ type SalesPipelineColumn = {
 
 const initialSalesPipeline: SalesPipelineColumn[] = [
   {
-    id: 'new-lead',
-    title: 'New Lead',
+    id: 'proposal-sent',
+    title: 'Proposal Sent',
     deals: [
       { id: 'd1', title: 'Website Redesign', company: 'Innovate Inc.', value: 25000, contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
       { id: 'd2', title: 'Mobile App Development', company: 'Tech Solutions', value: 45000, contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
     ],
   },
   {
-    id: 'contacted',
-    title: 'Contacted',
+    id: 'meet-scheduled',
+    title: 'Meet Scheduled',
     deals: [
       { id: 'd3', title: 'Cloud Migration', company: 'Data Systems', value: 35000, contact: { name: 'Charlie Brown', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'CB' } },
     ],
   },
   {
-    id: 'proposal-sent',
-    title: 'Proposal Sent',
+    id: 'proposal-development',
+    title: 'Proposal Development',
     deals: [
       { id: 'd4', title: 'SEO & Marketing Campaign', company: 'Growth Co.', value: 15000, contact: { name: 'Diana Prince', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'DP' } },
-      { id: 'd5', title: 'E-commerce Platform', company: 'Global Mart', value: 60000, contact: { name: 'Eve Adams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'EA' } },
     ],
   },
   {
     id: 'negotiation',
     title: 'Negotiation',
     deals: [
+      { id: 'd5', title: 'E-commerce Platform', company: 'Global Mart', value: 60000, contact: { name: 'Eve Adams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'EA' } },
       { id: 'd6', title: 'Custom CRM Development', company: 'Connectify', value: 80000, contact: { name: 'Frank Miller', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'FM' } },
     ],
   },
   {
-    id: 'won',
-    title: 'Won',
+    id: 'closed-won',
+    title: 'Closed Won',
+    deals: [],
+  },
+  {
+    id: 'closed-lost',
+    title: 'Closed Lost',
     deals: [],
   },
 ];
@@ -248,9 +253,9 @@ export default function SalesKanbanPage() {
   const handleDealAdd = (deal: Deal) => {
     setSalesPipeline((prevPipeline) => {
       const newPipeline = [...prevPipeline];
-      const newLeadColumn = newPipeline.find(col => col.id === 'new-lead');
-      if (newLeadColumn) {
-        newLeadColumn.deals.unshift(deal);
+      const proposalSentColumn = newPipeline.find(col => col.id === 'proposal-sent');
+      if (proposalSentColumn) {
+        proposalSentColumn.deals.unshift(deal);
       }
       return newPipeline;
     });
