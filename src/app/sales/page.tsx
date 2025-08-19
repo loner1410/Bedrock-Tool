@@ -411,7 +411,7 @@ export default function SalesKanbanPage() {
     const movedDeal = startCol.deals.find(d => d.id === draggableId);
     if (!movedDeal) return;
 
-    reorderSalesPipeline(source, destination, draggableId, salesPipeline);
+    reorderSalesPipeline(source, destination, draggableId);
 
     if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
         const newClient = {
@@ -463,7 +463,7 @@ export default function SalesKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {salesPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false}>
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}

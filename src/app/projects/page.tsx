@@ -334,7 +334,7 @@ export default function ProjectsKanbanPage() {
       return;
     }
 
-    reorderProjectPipeline(source, destination, draggableId, projectPipeline);
+    reorderProjectPipeline(source, destination, draggableId);
   };
 
 
@@ -347,7 +347,7 @@ export default function ProjectsKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {projectPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false}>
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}
