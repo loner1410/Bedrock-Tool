@@ -91,7 +91,7 @@ const taskSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
 });
 
-function ProjectTaskCard({ task, ...props }: { task: ProjectTask, [key: string]: any }) {
+function ProjectTaskCard({ task, onSubtaskToggle, ...props }: { task: ProjectTask, onSubtaskToggle: (taskId: string, subtaskId: string) => void, [key: string]: any }) {
   const completedSubtasks = task.subtasks.filter((st) => st.completed).length;
   const progress = task.subtasks.length > 0 ? (completedSubtasks / task.subtasks.length) * 100 : 0;
 
@@ -112,8 +112,8 @@ function ProjectTaskCard({ task, ...props }: { task: ProjectTask, [key: string]:
         )}
         {task.subtasks.slice(0, 2).map((subtask) => (
           <div key={subtask.id} className="flex items-center gap-2">
-            <Checkbox id={subtask.id} checked={subtask.completed} />
-            <label htmlFor={subtask.id} className="text-sm">{subtask.title}</label>
+            <Checkbox id={subtask.id} checked={subtask.completed} onCheckedChange={() => onSubtaskToggle(task.id, subtask.id)} />
+            <label htmlFor={subtask.id} className={`text-sm ${subtask.completed ? 'line-through text-muted-foreground' : ''}`}>{subtask.title}</label>
           </div>
         ))}
       </CardContent>
@@ -229,6 +229,29 @@ export default function ProjectsKanbanPage() {
     });
   };
   
+  const handleSubtaskToggle = (taskId: string, subtaskId: string) => {
+    setProjectPipeline(prevPipeline => {
+      const newPipeline = prevPipeline.map(column => ({
+        ...column,
+        tasks: column.tasks.map(task => {
+          if (task.id === taskId) {
+            return {
+              ...task,
+              subtasks: task.subtasks.map(subtask => {
+                if (subtask.id === subtaskId) {
+                  return { ...subtask, completed: !subtask.completed };
+                }
+                return subtask;
+              }),
+            };
+          }
+          return task;
+        }),
+      }));
+      return newPipeline;
+    });
+  };
+
   const onDragEnd = (result: DropResult) => {
     const { source, destination } = result;
 
@@ -296,7 +319,7 @@ export default function ProjectsKanbanPage() {
                           {...provided.draggableProps}
                           {...provided.dragHandleProps}
                         >
-                          <ProjectTaskCard task={task} />
+                          <ProjectTaskCard task={task} onSubtaskToggle={handleSubtaskToggle} />
                         </div>
                       )}
                     </Draggable>
