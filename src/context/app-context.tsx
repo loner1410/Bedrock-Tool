@@ -112,13 +112,21 @@ const seedInitialData = async () => {
     const salesPipelineCollection = collection(db, 'salesPipeline');
     initialSalesPipeline.forEach(column => {
       const docRef = doc(salesPipelineCollection, column.id);
-      batch.set(docRef, serializeDates(column));
+      batch.set(docRef, serializeDates({ id: column.id, title: column.title, deals: [] }));
+      column.deals.forEach(deal => {
+        const dealRef = doc(collection(db, 'salesPipeline', column.id, 'deals'), deal.id);
+        batch.set(dealRef, serializeDates(deal));
+      });
     });
 
     const projectPipelineCollection = collection(db, 'projectPipeline');
     initialProjectPipeline.forEach(column => {
       const docRef = doc(projectPipelineCollection, column.id);
-      batch.set(docRef, serializeDates(column));
+      batch.set(docRef, serializeDates({ id: column.id, title: column.title, tasks: [] }));
+      column.tasks.forEach(task => {
+        const taskRef = doc(collection(db, 'projectPipeline', column.id, 'tasks'), task.id);
+        batch.set(taskRef, serializeDates(task));
+      });
     });
 
     const tasksCollection = collection(db, 'tasks');
@@ -147,8 +155,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       _setClients(clientsData);
     });
 
-    const unsubscribeSales = onSnapshot(collection(db, 'salesPipeline'), (snapshot) => {
-      const pipelineData = snapshot.docs.map(doc => deserializeDates(doc.data()) as SalesPipelineColumn);
+    const unsubscribeSales = onSnapshot(collection(db, 'salesPipeline'), async (snapshot) => {
+      const pipelineDataPromises = snapshot.docs.map(async (columnDoc) => {
+        const columnData = deserializeDates(columnDoc.data()) as Omit<SalesPipelineColumn, 'deals'>;
+        const dealsSnapshot = await getDocs(collection(db, 'salesPipeline', columnDoc.id, 'deals'));
+        const deals = dealsSnapshot.docs.map(dealDoc => deserializeDates(dealDoc.data()) as Deal);
+        return { ...columnData, deals };
+      });
+      const pipelineData = await Promise.all(pipelineDataPromises);
       const orderedSalesPipeline = [
         'proposal-sent', 'meet-scheduled', 'proposal-development', 
         'negotiation', 'closed-won', 'closed-lost'
@@ -159,9 +173,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       _setSalesPipeline(orderedSalesPipeline);
     });
 
-    const unsubscribeProjects = onSnapshot(collection(db, 'projectPipeline'), (snapshot) => {
-      const pipelineData = snapshot.docs.map(doc => deserializeDates(doc.data()) as ProjectPipelineColumn);
-       const orderedProjectPipeline = [
+    const unsubscribeProjects = onSnapshot(collection(db, 'projectPipeline'), async (snapshot) => {
+      const pipelineDataPromises = snapshot.docs.map(async (columnDoc) => {
+        const columnData = deserializeDates(columnDoc.data()) as Omit<ProjectPipelineColumn, 'tasks'>;
+        const tasksSnapshot = await getDocs(collection(db, 'projectPipeline', columnDoc.id, 'tasks'));
+        const tasks = tasksSnapshot.docs.map(taskDoc => deserializeDates(taskDoc.data()) as ProjectTask);
+        return { ...columnData, tasks };
+      });
+      const pipelineData = await Promise.all(pipelineDataPromises);
+      const orderedProjectPipeline = [
         'scoping', 'planning', 'executing', 
         'pending-qc', 'closing', 'completed'
       ].map(id => {
@@ -178,7 +198,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
     return () => {
       unsubscribeClients();
+      // onSnapshot returns a function, so we call it to unsubscribe.
+      // @ts-ignore
       unsubscribeSales();
+      // @ts-ignore
       unsubscribeProjects();
       unsubscribeTasks();
     };
@@ -207,10 +230,19 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const setSalesPipeline = async (pipeline: SalesPipelineColumn[]) => {
     const batch = writeBatch(db);
-    pipeline.forEach(column => {
-      const docRef = doc(db, 'salesPipeline', column.id);
-      batch.set(docRef, serializeDates(column));
-    });
+    for (const column of pipeline) {
+      const columnRef = doc(db, 'salesPipeline', column.id);
+      batch.set(columnRef, serializeDates({ id: column.id, title: column.title }));
+      
+      const dealsCollectionRef = collection(db, 'salesPipeline', column.id, 'deals');
+      const existingDealsSnapshot = await getDocs(dealsCollectionRef);
+      existingDealsSnapshot.docs.forEach(dealDoc => batch.delete(dealDoc.ref));
+      
+      column.deals.forEach(deal => {
+        const dealRef = doc(dealsCollectionRef, deal.id);
+        batch.set(dealRef, serializeDates(deal));
+      });
+    }
     await batch.commit();
   };
 
@@ -233,10 +265,19 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   
   const setProjectPipeline = async (pipeline: ProjectPipelineColumn[]) => {
     const batch = writeBatch(db);
-    pipeline.forEach(column => {
-      const docRef = doc(db, 'projectPipeline', column.id);
-      batch.set(docRef, serializeDates(column));
-    });
+    for (const column of pipeline) {
+      const columnRef = doc(db, 'projectPipeline', column.id);
+      batch.set(columnRef, serializeDates({ id: column.id, title: column.title }));
+      
+      const tasksCollectionRef = collection(db, 'projectPipeline', column.id, 'tasks');
+      const existingTasksSnapshot = await getDocs(tasksCollectionRef);
+      existingTasksSnapshot.docs.forEach(taskDoc => batch.delete(taskDoc.ref));
+      
+      column.tasks.forEach(task => {
+        const taskRef = doc(tasksCollectionRef, task.id);
+        batch.set(taskRef, serializeDates(task));
+      });
+    }
     await batch.commit();
   };
 
