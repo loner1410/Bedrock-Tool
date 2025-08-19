@@ -135,8 +135,8 @@ const seedInitialData = async () => {
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [clients, _setClients] = useState<Client[]>([]);
-  const [salesPipeline, _setSalesPipeline] = useState<SalesPipelineColumn[]>([]);
-  const [projectPipeline, _setProjectPipeline] = useState<ProjectPipelineColumn[]>([]);
+  const [salesPipeline, _setSalesPipeline] = useState<SalesPipelineColumn[]>(initialSalesPipeline.map(c => ({...c, deals: []})));
+  const [projectPipeline, _setProjectPipeline] = useState<ProjectPipelineColumn[]>(initialProjectPipeline.map(c => ({...c, tasks: []})));
   const [tasks, _setTasks] = useState<Task[]>([]);
 
   useEffect(() => {
@@ -152,7 +152,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const orderedSalesPipeline = [
         'proposal-sent', 'meet-scheduled', 'proposal-development', 
         'negotiation', 'closed-won', 'closed-lost'
-      ].map(id => pipelineData.find(col => col.id === id)).filter(Boolean) as SalesPipelineColumn[];
+      ].map(id => {
+        const found = pipelineData.find(col => col.id === id);
+        return found || initialSalesPipeline.find(col => col.id === id)!;
+      }).filter(Boolean) as SalesPipelineColumn[];
       _setSalesPipeline(orderedSalesPipeline);
     });
 
@@ -161,7 +164,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
        const orderedProjectPipeline = [
         'scoping', 'planning', 'executing', 
         'pending-qc', 'closing', 'completed'
-      ].map(id => pipelineData.find(col => col.id === id)).filter(Boolean) as ProjectPipelineColumn[];
+      ].map(id => {
+        const found = pipelineData.find(col => col.id === id);
+        return found || initialProjectPipeline.find(col => col.id === id)!;
+       }).filter(Boolean) as ProjectPipelineColumn[];
       _setProjectPipeline(orderedProjectPipeline);
     });
 
@@ -209,10 +215,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addDeal = async (deal: Deal) => {
-    const newPipeline = salesPipeline.map(c => ({...c, deals: [...c.deals]}));
+    const newPipeline = salesPipeline.map(c => ({...c}));
     const proposalSentColumn = newPipeline.find(col => col.id === 'proposal-sent');
     if (proposalSentColumn) {
-      proposalSentColumn.deals.unshift(deal);
+      proposalSentColumn.deals = [deal, ...proposalSentColumn.deals];
       await setSalesPipeline(newPipeline);
     }
   };
