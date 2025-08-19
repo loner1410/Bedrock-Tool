@@ -1,12 +1,14 @@
+
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
-import { LayoutGrid, Users, Briefcase, CheckSquare } from "lucide-react";
+import { LayoutGrid, Users, Briefcase, CheckSquare, Home } from "lucide-react";
 
 const navItems = [
-  { href: "/", label: "Sales Kanban", icon: LayoutGrid },
+  { href: "/", label: "Dashboard", icon: Home },
+  { href: "/sales", label: "Sales Kanban", icon: LayoutGrid },
   { href: "/clients", label: "Client CRM", icon: Users },
   { href: "/projects", label: "Project Kanban", icon: Briefcase },
   { href: "/tasks", label: "Internal Tasks", icon: CheckSquare },
