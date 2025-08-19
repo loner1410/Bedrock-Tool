@@ -31,7 +31,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAppContext } from '@/context/app-context';
-import { ProjectTask, ProjectPipelineColumn, Subtask } from '@/lib/types';
+import { ProjectTask, ProjectPipelineColumn } from '@/lib/types';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 
@@ -290,7 +290,7 @@ export default function ProjectsKanbanPage() {
   useEffect(() => {
     setIsClient(true);
   }, []);
-
+  
   const initialProjectPipeline: Omit<ProjectPipelineColumn, 'tasks'>[] = [
     { id: 'scoping', title: 'Scoping' },
     { id: 'planning', title: 'Planning' },
@@ -334,7 +334,7 @@ export default function ProjectsKanbanPage() {
       return;
     }
 
-    reorderProjectPipeline(source, destination, draggableId);
+    reorderProjectPipeline(source, destination, draggableId, projectPipeline);
   };
 
 
@@ -347,7 +347,7 @@ export default function ProjectsKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {projectPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}

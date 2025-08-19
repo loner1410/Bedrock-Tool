@@ -28,7 +28,7 @@ import { useToast } from '@/hooks/use-toast';
 import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppContext } from '@/context/app-context';
-import { Deal, SalesPipelineColumn, Client } from '@/lib/types';
+import { Deal, SalesPipelineColumn } from '@/lib/types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
@@ -373,22 +373,13 @@ function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id' | 'ord
 }
 
 export default function SalesKanbanPage() {
-  const { salesPipeline, addClient, addDeal, updateDeal, addProject, deleteDeal, reorderSalesPipeline } = useAppContext();
+  const { salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, addClient, addProject } = useAppContext();
   const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
     setIsClient(true);
   }, []);
-
-  const initialSalesPipeline: Omit<SalesPipelineColumn, 'deals'>[] = [
-    { id: 'proposal-sent', title: 'Proposal Sent' },
-    { id: 'meet-scheduled', title: 'Meet Scheduled' },
-    { id: 'proposal-development', title: 'Proposal Development' },
-    { id: 'negotiation', title: 'Negotiation' },
-    { id: 'closed-won', title: 'Closed Won' },
-    { id: 'closed-lost', title: 'Closed Lost' },
-  ];
 
   const handleDealAdd = (dealData: Omit<Deal, 'id' | 'order'>) => {
     addDeal(dealData);
@@ -413,15 +404,17 @@ export default function SalesKanbanPage() {
       return;
     }
   
-    reorderSalesPipeline(source, destination, draggableId);
+    const startCol = salesPipeline.find(col => col.id === source.droppableId);
+    const endCol = salesPipeline.find(col => col.id === destination.droppableId);
+    if (!startCol || !endCol) return;
 
-    if (destination.droppableId === 'closed-won') {
-        const sourceCol = salesPipeline.find(col => col.id === source.droppableId);
-        if (!sourceCol) return;
-        const movedDeal = sourceCol.deals.find(d => d.id === draggableId);
-        if (!movedDeal) return;
+    const movedDeal = startCol.deals.find(d => d.id === draggableId);
+    if (!movedDeal) return;
 
-        const newClient: Omit<Client, 'id'> = {
+    reorderSalesPipeline(source, destination, draggableId, salesPipeline);
+
+    if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
+        const newClient = {
             companyName: movedDeal.companyName,
             industry: movedDeal.industry,
             city: movedDeal.city,
@@ -451,6 +444,15 @@ export default function SalesKanbanPage() {
         });
     }
   };
+  
+  const initialSalesPipeline: Omit<SalesPipelineColumn, 'deals'>[] = [
+    { id: 'proposal-sent', title: 'Proposal Sent' },
+    { id: 'meet-scheduled', title: 'Meet Scheduled' },
+    { id: 'proposal-development', title: 'Proposal Development' },
+    { id: 'negotiation', title: 'Negotiation' },
+    { id: 'closed-won', title: 'Closed Won' },
+    { id: 'closed-lost', title: 'Closed Lost' },
+  ];
 
   return (
     <>
@@ -461,7 +463,7 @@ export default function SalesKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {salesPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}
