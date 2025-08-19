@@ -3,7 +3,7 @@
 
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
 
 // Initial Data
@@ -29,33 +29,34 @@ const initialClients: Client[] = [
 ];
 
 const initialSalesPipeline: SalesPipelineColumn[] = [
-  {
-    id: 'proposal-sent',
-    title: 'Proposal Sent',
-    deals: [
-        { id: 'd1', title: 'Website Redesign', companyName: 'Innovate Inc.', value: 25000, pocName: 'Alice Johnson', industry: 'Technology', city: 'San Francisco', phoneNumber: '123-456-7890', intent: 'New website launch', website: 'innovate.com', companySize: '50-200', mainOfficeAddress: '123 Market St, San Francisco, CA 94103', contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
-        { id: 'd2', title: 'Mobile App Development', companyName: 'Tech Solutions', value: 45000, pocName: 'Bob Williams', industry: 'Software', city: 'New York', phoneNumber: '234-567-8901', intent: 'Expand mobile presence', website: 'techsolutions.dev', companySize: '201-500', mainOfficeAddress: '456 Tech Ave, New York, NY 10001', contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
-    ],
-  },
-  { id: 'meet-scheduled', title: 'Meet Scheduled', deals: [] },
-  { id: 'proposal-development', title: 'Proposal Development', deals: [] },
-  { id: 'negotiation', title: 'Negotiation', deals: [] },
-  { id: 'closed-won', title: 'Closed Won', deals: [] },
-  { id: 'closed-lost', title: 'Closed Lost', deals: [] },
+    {
+        id: 'proposal-sent',
+        title: 'Proposal Sent',
+        deals: [
+            { id: 'd1', title: 'Website Redesign', companyName: 'Innovate Inc.', value: 25000, pocName: 'Alice Johnson', industry: 'Technology', city: 'San Francisco', phoneNumber: '123-456-7890', intent: 'New website launch', website: 'innovate.com', companySize: '50-200', mainOfficeAddress: '123 Market St, San Francisco, CA 94103', contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
+            { id: 'd2', title: 'Mobile App Development', companyName: 'Tech Solutions', value: 45000, pocName: 'Bob Williams', industry: 'Software', city: 'New York', phoneNumber: '234-567-8901', intent: 'Expand mobile presence', website: 'techsolutions.dev', companySize: '201-500', mainOfficeAddress: '456 Tech Ave, New York, NY 10001', contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
+        ],
+    },
+    { id: 'meet-scheduled', title: 'Meet Scheduled', deals: [] },
+    { id: 'proposal-development', title: 'Proposal Development', deals: [] },
+    { id: 'negotiation', title: 'Negotiation', deals: [] },
+    { id: 'closed-won', title: 'Closed Won', deals: [] },
+    { id: 'closed-lost', title: 'Closed Lost', deals: [] },
 ];
 
 const initialProjectPipeline: ProjectPipelineColumn[] = [
-  { id: 'scoping', title: 'Scoping', tasks: [] },
-  { id: 'planning', title: 'Planning', tasks: [] },
-  { id: 'executing', title: 'Executing', tasks: [] },
-  { id: 'pending-qc', title: 'Pending QC', tasks: [] },
-  { id: 'closing', title: 'Closing', tasks: [] },
-  { id: 'completed', title: 'Completed', tasks: [] },
+    { id: 'scoping', title: 'Scoping', tasks: [] },
+    { id: 'planning', title: 'Planning', tasks: [] },
+    { id: 'executing', title: 'Executing', tasks: [] },
+    { id: 'pending-qc', title: 'Pending QC', tasks: [] },
+    { id: 'closing', title: 'Closing', tasks: [] },
+    { id: 'completed', title: 'Completed', tasks: [] },
 ];
 
 const initialTasks: Task[] = [
   { id: 'TASK-001', title: 'Update Q3 financial report', assignee: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' }, dueDate: new Date('2024-08-15'), priority: 'High', status: 'In Progress' },
 ];
+
 
 // Firestore data converters
 const serializeDates = (data: any): any => {
@@ -63,14 +64,14 @@ const serializeDates = (data: any): any => {
         return data;
     }
     if (data instanceof Date) {
-        return data;
+        return data; // Firestore handles Date objects automatically
     }
     if (Array.isArray(data)) {
         return data.map(serializeDates);
     }
     const newData: { [key: string]: any } = {};
     for (const key in data) {
-        if (data.hasOwnProperty(key)) {
+        if (Object.prototype.hasOwnProperty.call(data, key)) {
             newData[key] = serializeDates(data[key]);
         }
     }
@@ -90,7 +91,7 @@ const deserializeDates = (data: any): any => {
     }
     const newData: { [key: string]: any } = {};
     for (const key in data) {
-        if (data.hasOwnProperty(key)) {
+        if (Object.prototype.hasOwnProperty.call(data, key)) {
             newData[key] = deserializeDates(data[key]);
         }
     }
@@ -132,9 +133,9 @@ const seedInitialData = async () => {
 
     const salesPipelineCollection = collection(db, 'salesPipeline');
     for (const column of initialSalesPipeline) {
-        const docRef = doc(salesPipelineCollection, column.id);
         const { deals, ...columnData } = column;
-        batch.set(docRef, columnData); 
+        const columnRef = doc(salesPipelineCollection, column.id);
+        batch.set(columnRef, columnData); 
         for (const deal of deals) {
             const dealRef = doc(collection(db, 'salesPipeline', column.id, 'deals'), deal.id);
             batch.set(dealRef, serializeDates(deal));
@@ -143,9 +144,9 @@ const seedInitialData = async () => {
 
     const projectPipelineCollection = collection(db, 'projectPipeline');
     for (const column of initialProjectPipeline) {
-        const docRef = doc(projectPipelineCollection, column.id);
         const { tasks, ...columnData } = column;
-        batch.set(docRef, columnData);
+        const columnRef = doc(projectPipelineCollection, column.id);
+        batch.set(columnRef, columnData);
         for (const task of tasks) {
             const taskRef = doc(collection(db, 'projectPipeline', column.id, 'tasks'), task.id);
             batch.set(taskRef, serializeDates(task));
@@ -177,42 +178,38 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       _setClients(clientsData);
     });
 
+    const salesPipelineOrder = initialSalesPipeline.map(c => c.id);
     const unsubscribeSales = onSnapshot(collection(db, 'salesPipeline'), async (snapshot) => {
-      const pipelineDataPromises = snapshot.docs.map(async (columnDoc) => {
-        const columnData = deserializeDates(columnDoc.data()) as Omit<SalesPipelineColumn, 'deals'>;
-        const dealsSnapshot = await getDocs(collection(db, 'salesPipeline', columnDoc.id, 'deals'));
-        const deals = dealsSnapshot.docs.map(dealDoc => deserializeDates(dealDoc.data()) as Deal);
-        return { ...columnData, deals };
-      });
-      const pipelineData = await Promise.all(pipelineDataPromises);
-      const orderedSalesPipeline = [
-        'proposal-sent', 'meet-scheduled', 'proposal-development', 
-        'negotiation', 'closed-won', 'closed-lost'
-      ].map(id => {
-        const found = pipelineData.find(col => col.id === id);
-        const initial = initialSalesPipeline.find(col => col.id === id);
-        return found || { id: initial!.id, title: initial!.title, deals: [] };
-      }).filter(Boolean) as SalesPipelineColumn[];
-      _setSalesPipeline(orderedSalesPipeline);
+        const pipelineDataPromises = snapshot.docs.map(async (columnDoc) => {
+            const columnData = deserializeDates(columnDoc.data()) as Omit<SalesPipelineColumn, 'deals'>;
+            const dealsSnapshot = await getDocs(collection(db, 'salesPipeline', columnDoc.id, 'deals'));
+            const deals = dealsSnapshot.docs.map(dealDoc => deserializeDates(dealDoc.data()) as Deal);
+            return { ...columnData, deals };
+        });
+        const pipelineData = await Promise.all(pipelineDataPromises);
+        const orderedSalesPipeline = salesPipelineOrder.map(id => {
+            const found = pipelineData.find(col => col.id === id);
+            const initial = initialSalesPipeline.find(col => col.id === id);
+            return found || { id: initial!.id, title: initial!.title, deals: [] };
+        }).filter(Boolean) as SalesPipelineColumn[];
+        _setSalesPipeline(orderedSalesPipeline);
     });
 
+    const projectPipelineOrder = initialProjectPipeline.map(c => c.id);
     const unsubscribeProjects = onSnapshot(collection(db, 'projectPipeline'), async (snapshot) => {
-      const pipelineDataPromises = snapshot.docs.map(async (columnDoc) => {
-        const columnData = deserializeDates(columnDoc.data()) as Omit<ProjectPipelineColumn, 'tasks'>;
-        const tasksSnapshot = await getDocs(collection(db, 'projectPipeline', columnDoc.id, 'tasks'));
-        const tasks = tasksSnapshot.docs.map(taskDoc => deserializeDates(taskDoc.data()) as ProjectTask);
-        return { ...columnData, tasks };
-      });
-      const pipelineData = await Promise.all(pipelineDataPromises);
-      const orderedProjectPipeline = [
-        'scoping', 'planning', 'executing', 
-        'pending-qc', 'closing', 'completed'
-      ].map(id => {
-        const found = pipelineData.find(col => col.id === id);
-        const initial = initialProjectPipeline.find(col => col.id === id);
-        return found || { id: initial!.id, title: initial!.title, tasks: [] };
-       }).filter(Boolean) as ProjectPipelineColumn[];
-      _setProjectPipeline(orderedProjectPipeline);
+        const pipelineDataPromises = snapshot.docs.map(async (columnDoc) => {
+            const columnData = deserializeDates(columnDoc.data()) as Omit<ProjectPipelineColumn, 'tasks'>;
+            const tasksSnapshot = await getDocs(collection(db, 'projectPipeline', columnDoc.id, 'tasks'));
+            const tasks = tasksSnapshot.docs.map(taskDoc => deserializeDates(taskDoc.data()) as ProjectTask);
+            return { ...columnData, tasks };
+        });
+        const pipelineData = await Promise.all(pipelineDataPromises);
+        const orderedProjectPipeline = projectPipelineOrder.map(id => {
+            const found = pipelineData.find(col => col.id === id);
+            const initial = initialProjectPipeline.find(col => col.id === id);
+            return found || { id: initial!.id, title: initial!.title, tasks: [] };
+        }).filter(Boolean) as ProjectPipelineColumn[];
+        _setProjectPipeline(orderedProjectPipeline);
     });
 
     const unsubscribeTasks = onSnapshot(collection(db, 'tasks'), (snapshot) => {
@@ -228,11 +225,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     };
   }, []);
 
-  const addClient = async (client: Client) => {
-    const clientRef = doc(db, 'clients', client.id);
-    await setDoc(clientRef, serializeDates(client));
-  };
-  
   const setClients = async (newClients: Client[]) => {
     const batch = writeBatch(db);
     const clientsCollection = collection(db, 'clients');
@@ -245,6 +237,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     await batch.commit();
   };
 
+  const addClient = async (client: Client) => {
+    const clientRef = doc(db, 'clients', client.id);
+    await setDoc(clientRef, serializeDates(client));
+  };
+  
   const deleteClient = async (clientId: string) => {
     await deleteDoc(doc(db, 'clients', clientId));
   };
@@ -269,20 +266,26 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addDeal = async (deal: Deal) => {
-    const newPipeline = salesPipeline.map(c => ({...c}));
-    const proposalSentColumn = newPipeline.find(col => col.id === 'proposal-sent');
-    if (proposalSentColumn) {
-      proposalSentColumn.deals = [deal, ...proposalSentColumn.deals];
-      await setSalesPipeline(newPipeline);
-    }
+    const dealRef = doc(db, 'salesPipeline', 'proposal-sent', 'deals', deal.id);
+    await setDoc(dealRef, serializeDates(deal));
   };
 
   const deleteDeal = async (dealId: string) => {
-    const newPipeline = salesPipeline.map(column => ({
-      ...column,
-      deals: column.deals.filter(deal => deal.id !== dealId)
-    }));
-    await setSalesPipeline(newPipeline);
+    let dealFound = false;
+    for (const column of salesPipeline) {
+        const dealRef = doc(db, 'salesPipeline', column.id, 'deals', dealId);
+        // A cheap way to check for existence is to just try deleting it.
+        // A better way would be to get the doc first, but this is simpler for now.
+        try {
+            await deleteDoc(dealRef);
+            dealFound = true; // If this doesn't throw, we found and deleted it.
+            break; 
+        } catch (error) {
+            // Ignore errors (like not found) and continue searching in the next column.
+        }
+    }
+    // We need to re-fetch or update local state after deletion if onSnapshot is not fast enough
+    // But onSnapshot should handle the UI update automatically.
   };
   
   const setProjectPipeline = async (pipeline: ProjectPipelineColumn[]) => {
@@ -305,20 +308,20 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addProject = async (project: ProjectTask) => {
-    const newPipeline = projectPipeline.map(c => ({...c}));
-    const scopingColumn = newPipeline.find(col => col.id === 'scoping');
-    if (scopingColumn) {
-      scopingColumn.tasks = [project, ...scopingColumn.tasks];
-      await setProjectPipeline(newPipeline);
-    }
+    const projectRef = doc(db, 'projectPipeline', 'scoping', 'tasks', project.id);
+    await setDoc(projectRef, serializeDates(project));
   };
 
   const deleteProjectTask = async (taskId: string) => {
-    const newPipeline = projectPipeline.map(column => ({
-      ...column,
-      tasks: column.tasks.filter(task => task.id !== taskId)
-    }));
-    await setProjectPipeline(newPipeline);
+    for (const column of projectPipeline) {
+        const taskRef = doc(db, 'projectPipeline', column.id, 'tasks', taskId);
+        try {
+            await deleteDoc(taskRef);
+            break;
+        } catch (error) {
+            // continue
+        }
+    }
   };
   
   const setTasks = async (newTasks: Task[]) => {
@@ -361,5 +364,3 @@ export const useAppContext = () => {
   }
   return context;
 };
-
-    
