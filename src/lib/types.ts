@@ -43,6 +43,8 @@ export type Deal = {
     avatarUrl: string;
     fallback: string;
   };
+  meetingDate?: Date;
+  meetingNotes?: string;
 };
 
 export type SalesPipelineColumn = {

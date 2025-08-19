@@ -1,10 +1,10 @@
 
 'use client';
 
-import { MoreHorizontal, PlusCircle } from 'lucide-react';
+import { Calendar, MoreHorizontal, PlusCircle, StickyNote } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -29,6 +29,11 @@ import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautif
 import { Textarea } from '@/components/ui/textarea';
 import { useAppContext } from '@/context/app-context';
 import { Deal, SalesPipelineColumn } from '@/lib/types';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar as CalendarIcon } from 'lucide-react';
+import { Calendar as CalendarComponent } from '@/components/ui/calendar';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
 
 
 const dealSchema = z.object({
@@ -42,7 +47,106 @@ const dealSchema = z.object({
   intent: z.string().optional(),
 });
 
-function SalesDealCard({ deal, ...props }: { deal: Deal, [key: string]: any }) {
+const editDealSchema = z.object({
+  meetingDate: z.date().optional(),
+  meetingNotes: z.string().optional(),
+});
+
+function EditDealDialog({ deal, onDealUpdate, children }: { deal: Deal, onDealUpdate: (deal: Deal) => void, children: React.ReactNode }) {
+    const [open, setOpen] = useState(false);
+    const { toast } = useToast();
+    const form = useForm<z.infer<typeof editDealSchema>>({
+      resolver: zodResolver(editDealSchema),
+      defaultValues: {
+        meetingDate: deal.meetingDate,
+        meetingNotes: deal.meetingNotes,
+      },
+    });
+  
+    function onSubmit(values: z.infer<typeof editDealSchema>) {
+      const updatedDeal = { ...deal, ...values };
+      onDealUpdate(updatedDeal);
+      setOpen(false);
+      toast({
+        title: "Deal Updated",
+        description: `Details for "${deal.title}" have been updated.`,
+      });
+    }
+  
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>{children}</DialogTrigger>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Edit Deal: {deal.title}</DialogTitle>
+            <DialogDescription>
+              Add or update meeting details and notes.
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <FormField
+                control={form.control}
+                name="meetingDate"
+                render={({ field }) => (
+                  <FormItem className="flex flex-col">
+                    <FormLabel>Meeting Date</FormLabel>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant={"outline"}
+                            className={cn(
+                              "w-full pl-3 text-left font-normal",
+                              !field.value && "text-muted-foreground"
+                            )}
+                          >
+                            {field.value ? (
+                              format(field.value, "PPP")
+                            ) : (
+                              <span>Pick a date</span>
+                            )}
+                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <CalendarComponent
+                          mode="single"
+                          selected={field.value}
+                          onSelect={field.onChange}
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="meetingNotes"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Discovery Meeting Notes</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Enter key takeaways from the meeting..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button type="submit">Save Changes</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+function SalesDealCard({ deal, onDealUpdate, ...props }: { deal: Deal, onDealUpdate: (deal: Deal) => void, [key: string]: any }) {
   return (
     <Card {...props}>
       <CardHeader className="p-4">
@@ -55,7 +159,9 @@ function SalesDealCard({ deal, ...props }: { deal: Deal, [key: string]: any }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem>Edit</DropdownMenuItem>
+              <EditDealDialog deal={deal} onDealUpdate={onDealUpdate}>
+                 <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit</DropdownMenuItem>
+              </EditDealDialog>
               <DropdownMenuItem>Archive</DropdownMenuItem>
               <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
             </DropdownMenuContent>
@@ -77,6 +183,20 @@ function SalesDealCard({ deal, ...props }: { deal: Deal, [key: string]: any }) {
           </div>
         </div>
       </CardContent>
+      <CardFooter className="flex items-center justify-start gap-4 p-4 pt-0 text-xs text-muted-foreground">
+        {deal.meetingDate && (
+          <div className="flex items-center gap-1">
+            <Calendar className="w-3 h-3" />
+            <span>{format(deal.meetingDate, 'MMM d')}</span>
+          </div>
+        )}
+        {deal.meetingNotes && (
+           <div className="flex items-center gap-1">
+            <StickyNote className="w-3 h-3" />
+            <span>Notes Added</span>
+          </div>
+        )}
+      </CardFooter>
     </Card>
   );
 }
@@ -269,6 +389,17 @@ export default function SalesKanbanPage() {
     });
   };
 
+  const handleDealUpdate = (updatedDeal: Deal) => {
+    setSalesPipeline(prevPipeline => 
+      prevPipeline.map(column => ({
+        ...column,
+        deals: column.deals.map(deal => 
+          deal.id === updatedDeal.id ? updatedDeal : deal
+        ),
+      }))
+    );
+  };
+
   const onDragEnd = (result: DropResult) => {
     const { source, destination } = result;
     if (!destination) return;
@@ -355,7 +486,7 @@ export default function SalesKanbanPage() {
                           {...provided.draggableProps}
                           {...provided.dragHandleProps}
                         >
-                          <SalesDealCard deal={deal} />
+                          <SalesDealCard deal={deal} onDealUpdate={handleDealUpdate} />
                         </div>
                       )}
                     </Draggable>
