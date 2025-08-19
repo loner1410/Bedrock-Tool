@@ -7,8 +7,8 @@ import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, up
 import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
 import { DropResult } from 'react-beautiful-dnd';
 
-// Initial Data
-const initialClients: Omit<Client, 'id'>[] = [
+// Initial Data structure for seeding
+const initialClientsSeed: Omit<Client, 'id'>[] = [
   {
     companyName: 'Innovate Inc.',
     industry: 'Technology',
@@ -36,7 +36,7 @@ const initialSalesPipeline: Omit<SalesPipelineColumn, 'deals'>[] = [
     { id: 'closed-lost', title: 'Closed Lost' },
 ];
 
-const initialDeals: Omit<Deal, 'id' | 'order'>[] = [
+const initialDealsSeed: Omit<Deal, 'id' | 'order'>[] = [
     { title: 'Website Redesign', companyName: 'Innovate Inc.', value: 25000, pocName: 'Alice Johnson', industry: 'Technology', city: 'San Francisco', phoneNumber: '123-456-7890', intent: 'New website launch', website: 'innovate.com', companySize: '50-200', mainOfficeAddress: '123 Market St, San Francisco, CA 94103', contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
     { title: 'Mobile App Development', companyName: 'Tech Solutions', value: 45000, pocName: 'Bob Williams', industry: 'Software', city: 'New York', phoneNumber: '234-567-8901', intent: 'Expand mobile presence', website: 'techsolutions.dev', companySize: '201-500', mainOfficeAddress: '456 Tech Ave, New York, NY 10001', contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
 ];
@@ -50,7 +50,7 @@ const initialProjectPipeline: Omit<ProjectPipelineColumn, 'tasks'>[] = [
     { id: 'completed', title: 'Completed' },
 ];
 
-const initialTasks: Omit<Task, 'id'>[] = [
+const initialTasksSeed: Omit<Task, 'id'>[] = [
   { title: 'Update Q3 financial report', assignee: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' }, dueDate: new Date('2024-08-15'), priority: 'High', status: 'In Progress' },
 ];
 
@@ -121,7 +121,7 @@ const seedInitialData = async () => {
     console.log("Seeding initial data...");
     const batch = writeBatch(db);
     
-    initialClients.forEach((client, index) => {
+    initialClientsSeed.forEach((client, index) => {
       const docRef = doc(clientsCollection, `CLI-${String(index + 1).padStart(3, '0')}`);
       batch.set(docRef, serializeDates({ ...client, id: `CLI-${String(index + 1).padStart(3, '0')}` }));
     });
@@ -132,7 +132,7 @@ const seedInitialData = async () => {
         batch.set(columnRef, column); 
     });
     
-    initialDeals.forEach((deal, index) => {
+    initialDealsSeed.forEach((deal, index) => {
         const dealId = `DEAL-${Date.now() + index}`;
         const dealRef = doc(collection(db, 'salesPipeline', 'proposal-sent', 'deals'), dealId);
         batch.set(dealRef, serializeDates({ ...deal, id: dealId, order: index }));
@@ -145,7 +145,7 @@ const seedInitialData = async () => {
     });
 
     const tasksCollection = collection(db, 'tasks');
-    initialTasks.forEach((task, index) => {
+    initialTasksSeed.forEach((task, index) => {
       const taskId = `TASK-${String(index + 1).padStart(3, '0')}`;
       const docRef = doc(tasksCollection, taskId);
       batch.set(docRef, serializeDates({ ...task, id: taskId }));
@@ -158,8 +158,8 @@ const seedInitialData = async () => {
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [clients, setClients] = useState<Client[]>([]);
-  const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>(initialSalesPipeline.map(c => ({...c, deals: []})));
-  const [projectPipeline, setProjectPipeline] = useState<ProjectPipelineColumn[]>(initialProjectPipeline.map(c => ({...c, tasks: []})));
+  const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>([]);
+  const [projectPipeline, setProjectPipeline] = useState<ProjectPipelineColumn[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
 
   useEffect(() => {
@@ -277,10 +277,11 @@ const reorderSalesPipeline = async (
     try {
         await runTransaction(db, async (transaction) => {
             if (source.droppableId === destination.droppableId) {
+                // Same column reorder
                 const columnRef = collection(db, 'salesPipeline', source.droppableId, 'deals');
                 const q = query(columnRef, orderBy('order'));
                 const snapshot = await getDocs(q);
-                const deals = snapshot.docs.map(doc => doc.data() as Deal);
+                const deals = snapshot.docs.map(d => d.data() as Deal);
                 
                 const [movedDeal] = deals.splice(source.index, 1);
                 deals.splice(destination.index, 0, movedDeal);
@@ -290,6 +291,7 @@ const reorderSalesPipeline = async (
                     transaction.update(docRef, { order: index });
                 });
             } else {
+                // Different column move
                 const sourceColRef = collection(db, 'salesPipeline', source.droppableId, 'deals');
                 const destColRef = collection(db, 'salesPipeline', destination.droppableId, 'deals');
 
@@ -375,7 +377,7 @@ const reorderProjectPipeline = async (
                 const columnRef = collection(db, 'projectPipeline', source.droppableId, 'tasks');
                 const q = query(columnRef, orderBy('order'));
                 const snapshot = await getDocs(q);
-                const tasks = snapshot.docs.map(doc => doc.data() as ProjectTask);
+                const tasks = snapshot.docs.map(d => d.data() as ProjectTask);
                 
                 const [movedTask] = tasks.splice(source.index, 1);
                 tasks.splice(destination.index, 0, movedTask);
