@@ -68,6 +68,7 @@ interface AppContextType {
   addProject: (project: ProjectTask) => void;
   tasks: Task[];
   setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
+  addTask: (task: Task) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -101,12 +102,16 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
+  const addTask = (task: Task) => {
+    setTasks((prev) => [task, ...prev]);
+  };
+
   return (
     <AppContext.Provider value={{ 
         clients, setClients, addClient,
         salesPipeline, setSalesPipeline, addDeal,
         projectPipeline, setProjectPipeline, addProject,
-        tasks, setTasks
+        tasks, setTasks, addTask
     }}>
       {children}
     </AppContext.Provider>

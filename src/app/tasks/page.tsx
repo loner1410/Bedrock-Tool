@@ -28,6 +28,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppContext } from '@/context/app-context';
 import { Task, Priority, Status } from '@/lib/types';
+import { Input } from '@/components/ui/input';
 
 
 const priorityClasses: Record<Priority, string> = {
@@ -44,6 +45,75 @@ const statusClasses: Record<Status, string> = {
 const taskSchema = z.object({
   title: z.string().min(3, { message: 'Title must be at least 3 characters.' }),
 });
+
+function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Task) => void }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const form = useForm<z.infer<typeof taskSchema>>({
+    resolver: zodResolver(taskSchema),
+    defaultValues: {
+      title: "",
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof taskSchema>) {
+    const newTask: Task = {
+      id: `TASK-${Math.random().toString(36).substr(2, 9).toUpperCase()}`,
+      title: values.title,
+      assignee: { name: 'You', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'U' },
+      dueDate: new Date(),
+      priority: 'Medium',
+      status: 'To Do',
+    };
+    onTaskAdd(newTask);
+    setOpen(false);
+    form.reset();
+    toast({
+      title: "Task Added",
+      description: `"${values.title}" has been added.`,
+    })
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <PlusCircle />
+          <span>New Task</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Add New Task</DialogTitle>
+          <DialogDescription>
+            Enter the details for the new internal task.
+          </DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Task Title</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Finalize weekly report" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit">Add Task</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 
 function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUpdate: (task: Task) => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -99,7 +169,11 @@ function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUp
 }
 
 export default function InternalTasksPage() {
-  const { tasks, setTasks } = useAppContext();
+  const { tasks, setTasks, addTask } = useAppContext();
+
+  const handleTaskAdd = (task: Task) => {
+    addTask(task);
+  };
 
   const handleTaskUpdate = (updatedTask: Task) => {
     setTasks((prevTasks) => prevTasks.map((task) => (task.id === updatedTask.id ? updatedTask : task)));
@@ -108,10 +182,7 @@ export default function InternalTasksPage() {
   return (
     <>
       <PageHeader title="Internal Tasks">
-        <Button>
-          <PlusCircle />
-          <span>New Task</span>
-        </Button>
+        <AddTaskDialog onTaskAdd={handleTaskAdd} />
       </PageHeader>
       <Card>
         <CardContent>
