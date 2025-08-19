@@ -312,8 +312,12 @@ export default function SalesKanbanPage() {
             id: `p${Math.random().toString(36).substr(2, 9)}`,
             title: `New Project for ${movedDeal.companyName}`,
             dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
-            assignees: [],
-            subtasks: [],
+            assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
+            subtasks: [
+                { id: `st1-${movedDeal.id}`, title: 'Define project scope', completed: false },
+                { id: `st2-${movedDeal.id}`, title: 'Set key milestones', completed: false },
+                { id: `st3-${movedDeal.id}`, title: 'Establish high-level timeline', completed: false },
+            ],
             comments: 0,
             attachments: 0,
         };
