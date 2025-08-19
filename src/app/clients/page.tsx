@@ -25,7 +25,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAppContext } from '@/context/app-context';
-import { Client } from '@/lib/types';
+import { Client, Deal } from '@/lib/types';
 
 
 const clientSchema = z.object({
@@ -36,6 +36,15 @@ const clientSchema = z.object({
   companySize: z.string().nonempty({ message: 'Please select a company size.' }),
   mainOfficeAddress: z.string().min(10, { message: 'Address must be at least 10 characters.' }),
 });
+
+const newDealSchema = z.object({
+  title: z.string().min(3, { message: "Title must be at least 3 characters." }),
+  value: z.coerce.number().positive({ message: "Value must be a positive number." }),
+  pocName: z.string().min(2, { message: "Contact name must be at least 2 characters." }),
+  phoneNumber: z.string().min(10, { message: "Please enter a valid phone number." }),
+  intent: z.string().optional(),
+});
+
 
 function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Client) => void }) {
   const [open, setOpen] = useState(false);
@@ -182,13 +191,142 @@ function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Client) => voi
   );
 }
 
+function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: Client; onDealAdd: (deal: Deal) => void; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const form = useForm<z.infer<typeof newDealSchema>>({
+    resolver: zodResolver(newDealSchema),
+    defaultValues: {
+      title: "",
+      value: 0,
+      pocName: "",
+      phoneNumber: "",
+      intent: "",
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof newDealSchema>) {
+    const newDeal: Deal = {
+      id: `d${Math.random().toString(36).substr(2, 9)}`,
+      companyName: client.companyName,
+      industry: client.industry,
+      city: client.city,
+      website: client.website,
+      companySize: client.companySize,
+      mainOfficeAddress: client.mainOfficeAddress,
+      ...values,
+      contact: {
+        name: values.pocName,
+        avatarUrl: 'https://placehold.co/40x40.png',
+        fallback: values.pocName.substring(0, 2).toUpperCase(),
+      },
+    };
+    onDealAdd(newDeal);
+    setOpen(false);
+    form.reset();
+    toast({
+      title: "New Deal Created",
+      description: `A new deal for ${client.companyName} has been added to the sales pipeline.`,
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{children}</DialogTrigger>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle>Create New Deal for {client.companyName}</DialogTitle>
+          <DialogDescription>Enter the details for the new sales opportunity.</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Deal Title</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Q4 Marketing Campaign" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
+              name="value"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Value ($)</FormLabel>
+                  <FormControl>
+                    <Input type="number" placeholder="e.g., 50000" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="pocName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>POC Name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., John Doe" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
+              name="phoneNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Phone Number</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., 555-123-4567" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="intent"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Intent</FormLabel>
+                  <FormControl>
+                    <Textarea placeholder="Describe the new opportunity..." {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit">Create Deal</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+
 export default function ClientsPage() {
-  const { clients, addClient } = useAppContext();
+  const { clients, addClient, addDeal } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (client: Client) => {
     addClient(client);
   };
+
+  const handleDealAdd = (deal: Deal) => {
+    addDeal(deal);
+  }
 
   const handleViewContacts = () => {
     toast({
@@ -218,6 +356,11 @@ export default function ClientsPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <CreateDealFromClientDialog client={client} onDealAdd={handleDealAdd}>
+                      <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                        Create New Deal
+                      </DropdownMenuItem>
+                    </CreateDealFromClientDialog>
                     <DropdownMenuItem>View Details</DropdownMenuItem>
                     <DropdownMenuItem>Edit</DropdownMenuItem>
                     <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
