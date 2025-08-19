@@ -232,7 +232,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const batch = writeBatch(db);
     for (const column of pipeline) {
       const columnRef = doc(db, 'salesPipeline', column.id);
-      batch.set(columnRef, serializeDates({ id: column.id, title: column.title }));
+      batch.set(columnRef, { id: column.id, title: column.title });
       
       const dealsCollectionRef = collection(db, 'salesPipeline', column.id, 'deals');
       const existingDealsSnapshot = await getDocs(dealsCollectionRef);
@@ -267,7 +267,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const batch = writeBatch(db);
     for (const column of pipeline) {
       const columnRef = doc(db, 'projectPipeline', column.id);
-      batch.set(columnRef, serializeDates({ id: column.id, title: column.title }));
+      batch.set(columnRef, { id: column.id, title: column.title });
       
       const tasksCollectionRef = collection(db, 'projectPipeline', column.id, 'tasks');
       const existingTasksSnapshot = await getDocs(tasksCollectionRef);
