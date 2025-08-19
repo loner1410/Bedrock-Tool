@@ -453,7 +453,7 @@ export default function SalesKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {salesPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id}>
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}
@@ -483,7 +483,7 @@ export default function SalesKanbanPage() {
         </DragDropContext>
       ) : (
         <KanbanBoard>
-          {salesPipeline.map((column) => (
+          {initialSalesPipeline.map((column) => (
              <KanbanColumn key={column.id} title={column.title} count={0} >
                 <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
              </KanbanColumn>

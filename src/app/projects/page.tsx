@@ -282,6 +282,14 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<ProjectTask, 'id'
   )
 }
 
+const initialProjectPipeline: Omit<ProjectPipelineColumn, 'tasks'>[] = [
+    { id: 'scoping', title: 'Scoping' },
+    { id: 'planning', title: 'Planning' },
+    { id: 'executing', title: 'Executing' },
+    { id: 'pending-qc', title: 'Pending QC' },
+    { id: 'closing', title: 'Closing' },
+    { id: 'completed', title: 'Completed' },
+];
 
 export default function ProjectsKanbanPage() {
   const { projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline } = useAppContext();
@@ -339,7 +347,7 @@ export default function ProjectsKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {projectPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id}>
+              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}
@@ -369,7 +377,7 @@ export default function ProjectsKanbanPage() {
         </DragDropContext>
       ) : (
         <KanbanBoard>
-          {projectPipeline.map((column) => (
+          {initialProjectPipeline.map((column) => (
              <KanbanColumn key={column.id} title={column.title} count={0} >
               <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
             </KanbanColumn>
