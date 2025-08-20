@@ -314,7 +314,7 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
 
 
 export default function ClientsPage() {
-  const { clients, addClient, deleteClient, addDeal, salesPipeline } = useAppContext();
+  const { clients, addClient, deleteClient, addDeal, projectPipeline } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (clientData: Omit<Client, 'id'>) => {
@@ -341,13 +341,13 @@ export default function ClientsPage() {
   };
 
   const clientsWithStage = clients.map(client => {
-    for (const column of salesPipeline) {
-      if (column.id !== 'closed-won' && column.id !== 'closed-lost') {
-        const deal = column.deals.find(d => d.companyName === client.companyName);
-        if (deal) {
-          return { ...client, pipelineStage: column.title };
+    for (const column of projectPipeline) {
+        if (column.id !== 'completed') {
+            const task = column.tasks.find(t => t.title.includes(client.companyName));
+            if (task) {
+                return { ...client, pipelineStage: column.title };
+            }
         }
-      }
     }
     return client;
   });
