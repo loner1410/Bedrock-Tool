@@ -24,7 +24,8 @@ export type Client = {
   website: string;
   companySize: string;
   mainOfficeAddress: string;
-  pipelineStage?: string;
+  projectStage?: string;
+  salesStage?: string;
 };
 
 export type Deal = {

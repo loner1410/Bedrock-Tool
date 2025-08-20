@@ -314,7 +314,7 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
 
 
 export default function ClientsPage() {
-  const { clients, addClient, deleteClient, addDeal, projectPipeline } = useAppContext();
+  const { clients, addClient, deleteClient, addDeal, projectPipeline, salesPipeline } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (clientData: Omit<Client, 'id'>) => {
@@ -340,16 +340,29 @@ export default function ClientsPage() {
     });
   };
 
-  const clientsWithStage = clients.map(client => {
+  const clientsWithStages = clients.map(client => {
+    let projectStage: string | undefined = undefined;
+    let salesStage: string | undefined = undefined;
+    
     for (const column of projectPipeline) {
         if (column.id !== 'completed') {
             const task = column.tasks.find(t => t.title.includes(client.companyName));
             if (task) {
-                return { ...client, pipelineStage: column.title };
+                projectStage = column.title;
+                break;
             }
         }
     }
-    return client;
+
+    for (const column of salesPipeline) {
+        const deal = column.deals.find(d => d.companyName === client.companyName);
+        if (deal) {
+            salesStage = column.title;
+            break;
+        }
+    }
+
+    return { ...client, projectStage, salesStage };
   });
 
   return (
@@ -358,7 +371,7 @@ export default function ClientsPage() {
         <AddClientDialog onClientAdd={handleClientAdd} />
       </PageHeader>
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {clientsWithStage.map((client) => (
+        {clientsWithStages.map((client) => (
           <Card key={client.id} className="flex flex-col">
             <CardHeader>
               <div className="flex items-start justify-between">
@@ -409,9 +422,14 @@ export default function ClientsPage() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              {client.pipelineStage && (
-                  <Badge variant="secondary" className="w-fit">{client.pipelineStage}</Badge>
-              )}
+              <div className="flex flex-wrap gap-2 pt-2">
+                {client.salesStage && (
+                    <Badge variant="outline">Sales: {client.salesStage}</Badge>
+                )}
+                {client.projectStage && (
+                    <Badge variant="secondary">Project: {client.projectStage}</Badge>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="flex-grow space-y-3">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
