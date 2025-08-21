@@ -60,6 +60,7 @@ export type SalesPipelineColumn = {
 export type Subtask = { id: string; title: string; completed: boolean };
 export type ProjectTask = {
   id: string;
+  clientId: string;
   title: string;
   dueDate: Date;
   assignees: { avatarUrl: string; fallback: string; name: string }[];

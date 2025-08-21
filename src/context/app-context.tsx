@@ -155,6 +155,8 @@ const seedInitialData = async () => {
 };
 
 let isSeeding = false;
+let isMigrating = false;
+
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [clients, setClients] = useState<Client[]>([]);
   const [salesPipeline, setSalesPipeline] = useState<SalesPipelineColumn[]>([]);
@@ -171,6 +173,47 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
     };
     seed();
+  
+    const migrateData = async () => {
+      if (isMigrating) return;
+      isMigrating = true;
+      console.log("Checking for data migration needs...");
+      const migrationDocRef = doc(db, '_internal', 'migration_v1');
+      const migrationDoc = await getDoc(migrationDocRef);
+  
+      if (!migrationDoc.exists()) {
+        console.log("Running one-time data migration to add clientId to tasks...");
+        try {
+          const batch = writeBatch(db);
+          const allClientsSnapshot = await getDocs(collection(db, 'clients'));
+          const clientsMap = new Map(allClientsSnapshot.docs.map(d => [d.data().companyName, d.id]));
+  
+          const tasksSnapshot = await getDocs(collectionGroup(db, 'tasks'));
+          tasksSnapshot.forEach(taskDoc => {
+            const taskData = taskDoc.data() as ProjectTask;
+            if (!taskData.clientId) {
+              const companyNameMatch = taskData.title.match(/New Project for (.*)/);
+              if (companyNameMatch && companyNameMatch[1]) {
+                const companyName = companyNameMatch[1];
+                const clientId = clientsMap.get(companyName);
+                if (clientId) {
+                  batch.update(taskDoc.ref, { clientId: clientId });
+                }
+              }
+            }
+          });
+          batch.set(migrationDocRef, { migratedAt: new Date() });
+          await batch.commit();
+          console.log("Data migration completed successfully.");
+        } catch (error) {
+          console.error("Data migration failed:", error);
+        }
+      } else {
+        console.log("Data migration already completed.");
+      }
+      isMigrating = false;
+    };
+    migrateData();
 
     const unsubscribeClients = onSnapshot(collection(db, 'clients'), (snapshot) => {
       const clientsData = snapshot.docs.map(doc => deserializeDates(doc.data()) as Client);
@@ -246,37 +289,41 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const originalSalesPipeline = JSON.parse(JSON.stringify(salesPipeline));
     const originalProjectPipeline = JSON.parse(JSON.stringify(projectPipeline));
   
+    // Reads first
+    const dealRefsToUpdate: { ref: any; data: any }[] = [];
+    if (currentClientData.companyName !== updatedData.companyName) {
+      for (const column of initialSalesPipelineSeed) {
+        const dealsQuery = query(
+          collection(db, 'salesPipeline', column.id, 'deals'),
+          where("companyName", "==", currentClientData.companyName)
+        );
+        const dealsSnapshot = await getDocs(dealsQuery);
+        dealsSnapshot.forEach(dealDoc => {
+          dealRefsToUpdate.push({ ref: dealDoc.ref, data: { companyName: updatedData.companyName } });
+        });
+      }
+    }
+  
+    const projectTaskRefsToUpdate: { ref: any; data: any }[] = [];
+    const tasksQuery = query(collectionGroup(db, 'tasks'), where("clientId", "==", clientId));
+    const tasksSnapshot = await getDocs(tasksQuery);
+    tasksSnapshot.forEach(taskDoc => {
+      projectTaskRefsToUpdate.push({ ref: taskDoc.ref, data: { title: `New Project for ${updatedData.companyName}` } });
+    });
+  
     try {
+      // Writes in a batch
       const batch = writeBatch(db);
       const clientRef = doc(db, 'clients', clientId);
       batch.update(clientRef, updatedData as { [x: string]: any });
   
-      if (currentClientData.companyName !== updatedData.companyName) {
-        // Iterate through each column in the sales pipeline to find and update deals
-        for (const column of initialSalesPipelineSeed) {
-          const dealsQuery = query(
-            collection(db, 'salesPipeline', column.id, 'deals'),
-            where("companyName", "==", currentClientData.companyName)
-          );
-          const dealsSnapshot = await getDocs(dealsQuery);
-          dealsSnapshot.forEach(dealDoc => {
-            batch.update(dealDoc.ref, { companyName: updatedData.companyName });
-          });
-        }
-  
-        // Use collectionGroup query for project tasks as it's less nested
-        const tasksQuery = query(collectionGroup(db, 'tasks'), where("title", "==", `New Project for ${currentClientData.companyName}`));
-        const tasksSnapshot = await getDocs(tasksQuery);
-        tasksSnapshot.forEach(taskDoc => {
-            batch.update(taskDoc.ref, { title: `New Project for ${updatedData.companyName}` });
-        });
-      }
+      dealRefsToUpdate.forEach(update => batch.update(update.ref, update.data));
+      projectTaskRefsToUpdate.forEach(update => batch.update(update.ref, update.data));
       
       await batch.commit();
   
-      // Optimistic UI updates after successful batch write
+      // Optimistic UI updates
       setClients(prev => prev.map(c => c.id === clientId ? { ...c, ...updatedData } : c));
-  
       if (currentClientData.companyName !== updatedData.companyName) {
         const newCompanyName = updatedData.companyName;
         setSalesPipeline(prev => prev.map(col => ({
@@ -285,7 +332,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         })));
         setProjectPipeline(prev => prev.map(col => ({
           ...col,
-          tasks: col.tasks.map(t => t.title.includes(currentClientData.companyName) ? { ...t, title: `New Project for ${newCompanyName}` } : t)
+          tasks: col.tasks.map(t => t.clientId === clientId ? { ...t, title: `New Project for ${newCompanyName}` } : t)
         })));
       }
   
@@ -353,44 +400,20 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const updateDeal = async (dealId: string, columnId: string, updatedData: Partial<Deal>) => {
-    const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
-    
-    setSalesPipeline(prev => {
-        const newPipeline = JSON.parse(JSON.stringify(prev));
-        const targetColumn = newPipeline.find((c: SalesPipelineColumn) => c.id === columnId);
-        if (!targetColumn) return prev;
-
-        const dealIndex = targetColumn.deals.findIndex((d: Deal) => d.id === dealId);
-        if (dealIndex > -1) {
-            targetColumn.deals[dealIndex] = { ...targetColumn.deals[dealIndex], ...updatedData };
-        }
-        return newPipeline;
-    });
-    
     try {
         const dealRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
         await updateDoc(dealRef, updatedData);
     } catch (error) {
         console.error("Error updating deal: ", error);
-        setSalesPipeline(originalPipeline);
         toast({ title: 'Error', description: 'Failed to update deal.', variant: 'destructive' });
     }
   };
 
   const deleteDeal = async (dealId: string, columnId: string) => {
-    const originalPipeline = JSON.parse(JSON.stringify(salesPipeline));
-    setSalesPipeline(prev => {
-        const newPipeline = JSON.parse(JSON.stringify(prev));
-        const column = newPipeline.find((c) => c.id === columnId);
-        if (!column) return prev;
-        column.deals = column.deals.filter((d) => d.id !== dealId);
-        return newPipeline;
-    });
     try {
       await deleteDoc(doc(db, 'salesPipeline', columnId, 'deals', dealId));
     } catch (error) {
       console.error("Error deleting deal: ", error);
-      setSalesPipeline(originalPipeline);
       toast({ title: 'Error', description: 'Failed to delete deal.', variant: 'destructive' });
     }
   };
@@ -495,7 +518,7 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
             const scopingTasksSnapshot = await getDocs(scopingTasksQuery);
             const newOrderInScoping = scopingTasksSnapshot.size;
             
-            const taskData: Omit<ProjectTask, 'id' | 'order'> = {
+            const taskData: Omit<ProjectTask, 'id' | 'order' | 'clientId'> = {
                 title: `New Project for ${deal.companyName}`,
                 dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
                 assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
@@ -507,44 +530,9 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
                 comments: 0,
                 attachments: 0,
             };
-            newProjectTaskData = { ...taskData, id: projectRef.id, order: newOrderInScoping };
+            newProjectTaskData = { ...taskData, id: projectRef.id, clientId: clientSlug, order: newOrderInScoping };
             transaction.set(projectRef, newProjectTaskData);
         });
-
-        // UI updates after successful transaction
-        setSalesPipeline(prev => {
-            const newPipeline = JSON.parse(JSON.stringify(prev));
-            const sourceCol = newPipeline.find((c: SalesPipelineColumn) => c.id === sourceColumnId);
-            const destCol = newPipeline.find((c: SalesPipelineColumn) => c.id === 'closed-won');
-            if (!sourceCol || !destCol) return prev;
-            const dealIndex = sourceCol.deals.findIndex((d: Deal) => d.id === deal.id);
-            if (dealIndex > -1) {
-                const [movedDeal] = sourceCol.deals.splice(dealIndex, 1);
-                movedDeal.order = destCol.deals.length;
-                destCol.deals.push(movedDeal);
-            }
-            return newPipeline;
-        });
-
-        if (clientCreated) {
-            setClients(prev => [...prev, {
-                id: clientSlug, companyName: deal.companyName, industry: deal.industry,
-                city: deal.city, website: deal.website, companySize: deal.companySize,
-                mainOfficeAddress: deal.mainOfficeAddress
-            }]);
-        }
-
-        if (newProjectTaskData) {
-            const finalNewProjectTask = newProjectTaskData; 
-            setProjectPipeline(prev => {
-                const newPipeline = JSON.parse(JSON.stringify(prev));
-                const scopingCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === 'scoping');
-                if (scopingCol) {
-                    scopingCol.tasks.push(finalNewProjectTask);
-                }
-                return newPipeline;
-            });
-        }
 
         toast({
             title: "Deal Won!",
@@ -558,19 +546,6 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
   
   const addProject = async (projectData: Omit<ProjectTask, 'id' | 'order'>) => {
     const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
-
-    setProjectPipeline(prev => {
-        const newPipeline = JSON.parse(JSON.stringify(prev));
-        const targetColumn = newPipeline.find((c: ProjectPipelineColumn) => c.id === 'scoping');
-        if (!targetColumn) return prev;
-
-        const newOrder = targetColumn.tasks.length;
-        const newId = `PROJ-${Date.now()}`;
-        const project: ProjectTask = { ...projectData, id: newId, order: newOrder };
-        targetColumn.tasks.push(project);
-        return newPipeline;
-    });
-    
     try {
         const targetColumn = projectPipeline.find((c) => c.id === 'scoping');
         const newOrder = targetColumn ? targetColumn.tasks.length : 0;
@@ -585,43 +560,20 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
   };
 
   const updateProjectTask = async (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => {
-    const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
-
-    setProjectPipeline(prev => {
-        const newPipeline = JSON.parse(JSON.stringify(prev));
-        const targetColumn = newPipeline.find((c: ProjectPipelineColumn) => c.id === columnId);
-        if (!targetColumn) return prev;
-        const taskIndex = targetColumn.tasks.findIndex((t: ProjectTask) => t.id === taskId);
-        if (taskIndex > -1) {
-            targetColumn.tasks[taskIndex] = { ...targetColumn.tasks[taskIndex], ...updatedData };
-        }
-        return newPipeline;
-    });
-
     try {
         const taskRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
         await updateDoc(taskRef, updatedData);
     } catch (error) {
         console.error("Error updating project task: ", error);
-        setProjectPipeline(originalPipeline);
         toast({ title: 'Error', description: 'Failed to update task.', variant: 'destructive' });
     }
   };
 
   const deleteProjectTask = async (taskId: string, columnId: string) => {
-    const originalPipeline = JSON.parse(JSON.stringify(projectPipeline));
-    setProjectPipeline(prev => {
-        const newPipeline = JSON.parse(JSON.stringify(prev));
-        const column = newPipeline.find((c) => c.id === columnId);
-        if (!column) return prev;
-        column.tasks = column.tasks.filter((t) => t.id !== taskId);
-        return newPipeline;
-    });
     try {
         await deleteDoc(doc(db, 'projectPipeline', columnId, 'tasks', taskId));
     } catch (error) {
         console.error("Error deleting project task: ", error);
-        setProjectPipeline(originalPipeline);
         toast({ title: 'Error', description: 'Failed to delete task.', variant: 'destructive' });
     }
   };
@@ -683,43 +635,33 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
 };
 
   const addTask = async (taskData: Omit<Task, 'id'>) => {
-    const originalTasks = JSON.parse(JSON.stringify(tasks));
     const newId = `TASK-${Date.now()}`;
     const task: Task = { ...taskData, id: newId };
-    setTasks(prev => [...prev, task]);
 
     try {
         const taskRef = doc(db, 'tasks', task.id);
         await setDoc(taskRef, task);
     } catch (error) {
         console.error("Error adding task: ", error);
-        setTasks(originalTasks);
         toast({ title: 'Error', description: 'Failed to add task.', variant: 'destructive' });
     }
   };
 
   const updateTask = async (taskId: string, updatedData: Partial<Task>) => {
-    const originalTasks = JSON.parse(JSON.stringify(tasks));
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, ...updatedData } : t));
-    
     try {
         const taskRef = doc(db, 'tasks', taskId);
         await updateDoc(taskRef, updatedData);
     } catch (error) {
         console.error("Error updating task: ", error);
-        setTasks(originalTasks);
         toast({ title: 'Error', description: 'Failed to update task.', variant: 'destructive' });
     }
   };
 
   const deleteTask = async (taskId: string) => {
-    const originalTasks = JSON.parse(JSON.stringify(tasks));
-    setTasks(prev => prev.filter(task => task.id !== taskId));
     try {
       await deleteDoc(doc(db, 'tasks', taskId));
     } catch (error) {
       console.error("Error deleting task: ", error);
-      setTasks(originalTasks);
       toast({ title: 'Error', description: 'Failed to delete task.', variant: 'destructive' });
     }
   };
