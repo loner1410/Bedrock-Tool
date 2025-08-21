@@ -246,29 +246,29 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const originalSalesPipeline = JSON.parse(JSON.stringify(salesPipeline));
     const originalProjectPipeline = JSON.parse(JSON.stringify(projectPipeline));
 
+    const batch = writeBatch(db);
+    const clientRef = doc(db, 'clients', clientId);
+    batch.update(clientRef, updatedData);
+
     try {
-        await runTransaction(db, async (transaction) => {
-            const clientRef = doc(db, 'clients', clientId);
-            transaction.update(clientRef, updatedData);
+        if (currentClientData.companyName !== updatedData.companyName) {
+            // Firestore transactions do not support collectionGroup queries, so we read first, then write in a batch.
+            const dealsQuery = query(collectionGroup(db, 'deals'), where("companyName", "==", currentClientData.companyName));
+            const dealsSnapshot = await getDocs(dealsQuery);
+            dealsSnapshot.forEach(dealDoc => {
+                batch.update(dealDoc.ref, { companyName: updatedData.companyName });
+            });
             
-            if (currentClientData.companyName !== updatedData.companyName) {
-                // Update deals
-                const dealsQuery = query(collectionGroup(db, 'deals'), where("companyName", "==", currentClientData.companyName));
-                const dealsSnapshot = await getDocs(dealsQuery);
-                dealsSnapshot.forEach(dealDoc => {
-                    transaction.update(dealDoc.ref, { companyName: updatedData.companyName });
-                });
-                
-                // Update project tasks
-                const tasksQuery = query(collectionGroup(db, 'tasks'), where("title", "==", `New Project for ${currentClientData.companyName}`));
-                const tasksSnapshot = await getDocs(tasksQuery);
-                tasksSnapshot.forEach(taskDoc => {
-                    transaction.update(taskDoc.ref, { title: `New Project for ${updatedData.companyName}` });
-                });
-            }
-        });
+            const tasksQuery = query(collectionGroup(db, 'tasks'), where("title", "==", `New Project for ${currentClientData.companyName}`));
+            const tasksSnapshot = await getDocs(tasksQuery);
+            tasksSnapshot.forEach(taskDoc => {
+                batch.update(taskDoc.ref, { title: `New Project for ${updatedData.companyName}` });
+            });
+        }
         
-        // Optimistic UI updates after successful transaction
+        await batch.commit();
+
+        // Optimistic UI updates after successful batch write
         setClients(prev => prev.map(c => c.id === clientId ? { ...c, ...updatedData } : c));
 
         if (currentClientData.companyName !== updatedData.companyName) {
@@ -460,13 +460,13 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
     let newProjectTaskData: ProjectTask | null = null;
     
     try {
-        const dealDocSnapshot = await getDoc(sourceDealRef);
-        if (!dealDocSnapshot.exists()) {
-            throw new Error("Deal does not exist!");
-        }
-        const dealDataToMove = dealDocSnapshot.data() as Deal;
-
         await runTransaction(db, async (transaction) => {
+            const dealDocSnapshot = await transaction.get(sourceDealRef);
+            if (!dealDocSnapshot.exists()) {
+                throw new Error("Deal does not exist!");
+            }
+            const dealDataToMove = dealDocSnapshot.data() as Deal;
+
             const clientDoc = await transaction.get(clientRef);
             if (!clientDoc.exists()) {
                 const newClientData: Client = {
@@ -507,11 +507,11 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
 
         // UI updates after successful transaction
         setSalesPipeline(prev => {
-            const newPipeline = [...prev];
-            const sourceCol = newPipeline.find(c => c.id === sourceColumnId);
-            const destCol = newPipeline.find(c => c.id === 'closed-won');
+            const newPipeline = JSON.parse(JSON.stringify(prev));
+            const sourceCol = newPipeline.find((c: SalesPipelineColumn) => c.id === sourceColumnId);
+            const destCol = newPipeline.find((c: SalesPipelineColumn) => c.id === 'closed-won');
             if (!sourceCol || !destCol) return prev;
-            const dealIndex = sourceCol.deals.findIndex(d => d.id === deal.id);
+            const dealIndex = sourceCol.deals.findIndex((d: Deal) => d.id === deal.id);
             if (dealIndex > -1) {
                 const [movedDeal] = sourceCol.deals.splice(dealIndex, 1);
                 movedDeal.order = destCol.deals.length;
@@ -531,8 +531,8 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
         if (newProjectTaskData) {
             const finalNewProjectTask = newProjectTaskData; 
             setProjectPipeline(prev => {
-                const newPipeline = [...prev];
-                const scopingCol = newPipeline.find(c => c.id === 'scoping');
+                const newPipeline = JSON.parse(JSON.stringify(prev));
+                const scopingCol = newPipeline.find((c: ProjectPipelineColumn) => c.id === 'scoping');
                 if (scopingCol) {
                     scopingCol.tasks.push(finalNewProjectTask);
                 }
