@@ -55,25 +55,6 @@ const initialTasksSeed: Omit<Task, 'id'>[] = [
   { title: 'Update Q3 financial report', assignee: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' }, dueDate: new Date('2024-08-15'), priority: 'High', status: 'In Progress' },
 ];
 
-const serializeDates = (data: any): any => {
-    if (data === null || typeof data !== 'object') {
-        return data;
-    }
-    if (data instanceof Date) {
-        return data;
-    }
-    if (Array.isArray(data)) {
-        return data.map(serializeDates);
-    }
-    const newData: { [key: string]: any } = {};
-    for (const key in data) {
-        if (Object.prototype.hasOwnProperty.call(data, key)) {
-            newData[key] = serializeDates(data[key]);
-        }
-    }
-    return newData;
-};
-
 const deserializeDates = (data: any): any => {
     if (data === null || typeof data !== 'object') {
         return data;
@@ -138,7 +119,7 @@ const seedInitialData = async () => {
         initialClientsSeed.forEach((client) => {
             const slug = createClientSlug(client.companyName);
             const docRef = doc(clientsCollection, slug);
-            batch.set(docRef, serializeDates({ ...client, id: slug }));
+            batch.set(docRef, { ...client, id: slug });
         });
 
         const salesPipelineCollection = collection(db, 'salesPipeline');
@@ -150,7 +131,7 @@ const seedInitialData = async () => {
         initialDealsSeed.forEach((deal, index) => {
             const dealId = `DEAL-${Date.now() + index}`;
             const dealRef = doc(collection(db, 'salesPipeline', 'proposal-sent', 'deals'), dealId);
-            batch.set(dealRef, serializeDates({ ...deal, id: dealId, order: index }));
+            batch.set(dealRef, { ...deal, id: dealId, order: index });
         });
 
         const projectPipelineCollection = collection(db, 'projectPipeline');
@@ -163,7 +144,7 @@ const seedInitialData = async () => {
         initialTasksSeed.forEach((task, index) => {
             const taskId = `TASK-${String(index + 1).padStart(3, '0')}`;
             const docRef = doc(tasksCollection, taskId);
-            batch.set(docRef, serializeDates({ ...task, id: taskId }));
+            batch.set(docRef, { ...task, id: taskId });
         });
         
         batch.set(configDocRef, { isSeeded: true, seededAt: new Date() });
@@ -252,7 +233,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     setClients(prev => [...prev, client]);
     try {
       const clientRef = doc(db, 'clients', client.id);
-      await setDoc(clientRef, serializeDates(client));
+      await setDoc(clientRef, client);
     } catch (error) {
         console.error("Error adding client: ", error);
         setClients(originalClients);
@@ -268,7 +249,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     try {
         await runTransaction(db, async (transaction) => {
             const clientRef = doc(db, 'clients', clientId);
-            transaction.update(clientRef, serializeDates(updatedData));
+            transaction.update(clientRef, updatedData);
             
             if (currentClientData.companyName !== updatedData.companyName) {
                 // Update deals
@@ -338,7 +319,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
         const dealRef = doc(collection(db, 'salesPipeline', 'proposal-sent', 'deals'));
         const deal: Deal = { ...dealData, id: dealRef.id, order: newOrder };
-        batch.set(dealRef, serializeDates(deal));
+        batch.set(dealRef, deal);
 
         const clientRef = doc(db, 'clients', clientSlug);
         const clientDoc = await getDoc(clientRef);
@@ -352,7 +333,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 companySize: dealData.companySize,
                 mainOfficeAddress: dealData.mainOfficeAddress,
             };
-            batch.set(clientRef, serializeDates(newClientData));
+            batch.set(clientRef, newClientData);
         }
 
         await batch.commit();
@@ -382,7 +363,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     
     try {
         const dealRef = doc(db, 'salesPipeline', columnId, 'deals', dealId);
-        await updateDoc(dealRef, serializeDates(updatedData));
+        await updateDoc(dealRef, updatedData);
     } catch (error) {
         console.error("Error updating deal: ", error);
         setSalesPipeline(originalPipeline);
@@ -476,9 +457,15 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
     const projectRef = doc(collection(db, 'projectPipeline', 'scoping', 'tasks'));
     
     let clientCreated = false;
-    let newProjectTask: ProjectTask | null = null;
-
+    let newProjectTaskData: ProjectTask | null = null;
+    
     try {
+        const dealDocSnapshot = await getDoc(sourceDealRef);
+        if (!dealDocSnapshot.exists()) {
+            throw new Error("Deal does not exist!");
+        }
+        const dealDataToMove = dealDocSnapshot.data() as Deal;
+
         await runTransaction(db, async (transaction) => {
             const clientDoc = await transaction.get(clientRef);
             if (!clientDoc.exists()) {
@@ -487,18 +474,15 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
                     city: deal.city, website: deal.website, companySize: deal.companySize,
                     mainOfficeAddress: deal.mainOfficeAddress,
                 };
-                transaction.set(clientRef, serializeDates(newClientData));
+                transaction.set(clientRef, newClientData);
                 clientCreated = true;
             }
-            
-            const dealDoc = await transaction.get(sourceDealRef);
-            if (!dealDoc.exists()) throw new Error("Deal does not exist!");
             
             const closedWonQuery = query(collection(db, 'salesPipeline', 'closed-won', 'deals'));
             const closedWonSnapshot = await getDocs(closedWonQuery);
             const newOrderInWon = closedWonSnapshot.size;
 
-            transaction.set(destDealRef, serializeDates({...dealDoc.data(), order: newOrderInWon}));
+            transaction.set(destDealRef, {...dealDataToMove, order: newOrderInWon});
             transaction.delete(sourceDealRef);
             
             const scopingTasksQuery = query(collection(db, 'projectPipeline', 'scoping', 'tasks'));
@@ -517,10 +501,11 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
                 comments: 0,
                 attachments: 0,
             };
-            newProjectTask = { ...taskData, id: projectRef.id, order: newOrderInScoping };
-            transaction.set(projectRef, serializeDates(newProjectTask));
+            newProjectTaskData = { ...taskData, id: projectRef.id, order: newOrderInScoping };
+            transaction.set(projectRef, newProjectTaskData);
         });
 
+        // UI updates after successful transaction
         setSalesPipeline(prev => {
             const newPipeline = [...prev];
             const sourceCol = newPipeline.find(c => c.id === sourceColumnId);
@@ -543,8 +528,8 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
             }]);
         }
 
-        if (newProjectTask) {
-            const finalNewProjectTask = newProjectTask; 
+        if (newProjectTaskData) {
+            const finalNewProjectTask = newProjectTaskData; 
             setProjectPipeline(prev => {
                 const newPipeline = [...prev];
                 const scopingCol = newPipeline.find(c => c.id === 'scoping');
@@ -559,7 +544,6 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
             title: "Deal Won!",
             description: `Client "${deal.companyName}" ${clientCreated ? 'added and a new project created.' : 'found and a new project created.'}`,
         });
-
     } catch (error) {
         console.error("Failed to handle won deal:", error);
         toast({ title: 'Error', description: 'Failed to process won deal.', variant: 'destructive' });
@@ -586,7 +570,7 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
         const newOrder = targetColumn ? targetColumn.tasks.length : 0;
         const projectRef = doc(db, 'projectPipeline', 'scoping', 'tasks', `PROJ-${Date.now()}`);
         const project: ProjectTask = { ...projectData, id: projectRef.id, order: newOrder };
-        await setDoc(projectRef, serializeDates(project));
+        await setDoc(projectRef, project);
     } catch (error) {
         console.error("Error adding project: ", error);
         setProjectPipeline(originalPipeline);
@@ -610,7 +594,7 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
 
     try {
         const taskRef = doc(db, 'projectPipeline', columnId, 'tasks', taskId);
-        await updateDoc(taskRef, serializeDates(updatedData));
+        await updateDoc(taskRef, updatedData);
     } catch (error) {
         console.error("Error updating project task: ", error);
         setProjectPipeline(originalPipeline);
@@ -700,7 +684,7 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
 
     try {
         const taskRef = doc(db, 'tasks', task.id);
-        await setDoc(taskRef, serializeDates(task));
+        await setDoc(taskRef, task);
     } catch (error) {
         console.error("Error adding task: ", error);
         setTasks(originalTasks);
@@ -714,7 +698,7 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
     
     try {
         const taskRef = doc(db, 'tasks', taskId);
-        await updateDoc(taskRef, serializeDates(updatedData));
+        await updateDoc(taskRef, updatedData);
     } catch (error) {
         console.error("Error updating task: ", error);
         setTasks(originalTasks);
