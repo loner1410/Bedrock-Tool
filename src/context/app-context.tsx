@@ -288,60 +288,41 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const originalClients = JSON.parse(JSON.stringify(clients));
     const originalSalesPipeline = JSON.parse(JSON.stringify(salesPipeline));
     const originalProjectPipeline = JSON.parse(JSON.stringify(projectPipeline));
-  
-    // Reads first
-    const dealRefsToUpdate: { ref: any; data: any }[] = [];
-    if (currentClientData.companyName !== updatedData.companyName) {
-      for (const column of initialSalesPipelineSeed) {
-        const dealsQuery = query(
-          collection(db, 'salesPipeline', column.id, 'deals'),
-          where("companyName", "==", currentClientData.companyName)
-        );
-        const dealsSnapshot = await getDocs(dealsQuery);
-        dealsSnapshot.forEach(dealDoc => {
-          dealRefsToUpdate.push({ ref: dealDoc.ref, data: { companyName: updatedData.companyName } });
-        });
-      }
-    }
-  
-    const projectTaskRefsToUpdate: { ref: any; data: any }[] = [];
-    const tasksQuery = query(collectionGroup(db, 'tasks'), where("clientId", "==", clientId));
-    const tasksSnapshot = await getDocs(tasksQuery);
-    tasksSnapshot.forEach(taskDoc => {
-      projectTaskRefsToUpdate.push({ ref: taskDoc.ref, data: { title: `New Project for ${updatedData.companyName}` } });
-    });
-  
+
     try {
-      // Writes in a batch
-      const batch = writeBatch(db);
-      const clientRef = doc(db, 'clients', clientId);
-      batch.update(clientRef, updatedData as { [x: string]: any });
-  
-      dealRefsToUpdate.forEach(update => batch.update(update.ref, update.data));
-      projectTaskRefsToUpdate.forEach(update => batch.update(update.ref, update.data));
-      
-      await batch.commit();
-  
-      // Optimistic UI updates
-      setClients(prev => prev.map(c => c.id === clientId ? { ...c, ...updatedData } : c));
-      if (currentClientData.companyName !== updatedData.companyName) {
-        const newCompanyName = updatedData.companyName;
-        setSalesPipeline(prev => prev.map(col => ({
-          ...col,
-          deals: col.deals.map(d => d.companyName === currentClientData.companyName ? { ...d, companyName: newCompanyName } : d)
-        })));
-        setProjectPipeline(prev => prev.map(col => ({
-          ...col,
-          tasks: col.tasks.map(t => t.clientId === clientId ? { ...t, title: `New Project for ${newCompanyName}` } : t)
-        })));
-      }
-  
+        const batch = writeBatch(db);
+        const clientRef = doc(db, 'clients', clientId);
+        batch.update(clientRef, updatedData as { [x: string]: any });
+
+        // Update related deals if company name changed
+        if (currentClientData.companyName !== updatedData.companyName) {
+            for (const column of initialSalesPipelineSeed) {
+                const dealsQuery = query(collection(db, 'salesPipeline', column.id, 'deals'), where("companyName", "==", currentClientData.companyName));
+                const dealsSnapshot = await getDocs(dealsQuery);
+                dealsSnapshot.forEach(dealDoc => {
+                    batch.update(dealDoc.ref, { companyName: updatedData.companyName });
+                });
+            }
+        }
+        
+        // Update related project tasks
+        for (const column of initialProjectPipelineSeed) {
+            const tasksQuery = query(collection(db, 'projectPipeline', column.id, 'tasks'), where("clientId", "==", clientId));
+            const tasksSnapshot = await getDocs(tasksQuery);
+            tasksSnapshot.forEach(taskDoc => {
+                batch.update(taskDoc.ref, { title: `New Project for ${updatedData.companyName}` });
+            });
+        }
+        
+        await batch.commit();
+
+        // Optimistic UI updates are now handled by the onSnapshot listener
     } catch (error) {
-      console.error("Error updating client and related documents: ", error);
-      setClients(originalClients);
-      setSalesPipeline(originalSalesPipeline);
-      setProjectPipeline(originalProjectPipeline);
-      toast({ title: 'Error', description: 'Failed to update client.', variant: 'destructive' });
+        console.error("Error updating client and related documents: ", error);
+        setClients(originalClients);
+        setSalesPipeline(originalSalesPipeline);
+        setProjectPipeline(originalProjectPipeline);
+        toast({ title: 'Error', description: 'Failed to update client.', variant: 'destructive' });
     }
   };
 
