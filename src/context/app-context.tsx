@@ -4,7 +4,7 @@
 import React, { createContext, useState, useContext, ReactNode, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, doc, onSnapshot, writeBatch, getDocs, setDoc, deleteDoc, updateDoc, query, orderBy, runTransaction, getDoc, where, collectionGroup } from 'firebase/firestore';
-import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task } from '@/lib/types';
+import { Client, Deal, ProjectTask, SalesPipelineColumn, ProjectPipelineColumn, Task, Priority, Status } from '@/lib/types';
 import { DropResult } from 'react-beautiful-dnd';
 import { useToast } from '@/hooks/use-toast';
 
@@ -245,52 +245,58 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const originalClients = JSON.parse(JSON.stringify(clients));
     const originalSalesPipeline = JSON.parse(JSON.stringify(salesPipeline));
     const originalProjectPipeline = JSON.parse(JSON.stringify(projectPipeline));
-
-    const batch = writeBatch(db);
-    const clientRef = doc(db, 'clients', clientId);
-    batch.update(clientRef, updatedData);
-
+  
     try {
-        if (currentClientData.companyName !== updatedData.companyName) {
-            // Firestore transactions do not support collectionGroup queries, so we read first, then write in a batch.
-            const dealsQuery = query(collectionGroup(db, 'deals'), where("companyName", "==", currentClientData.companyName));
-            const dealsSnapshot = await getDocs(dealsQuery);
-            dealsSnapshot.forEach(dealDoc => {
-                batch.update(dealDoc.ref, { companyName: updatedData.companyName });
-            });
-            
-            const tasksQuery = query(collectionGroup(db, 'tasks'), where("title", "==", `New Project for ${currentClientData.companyName}`));
-            const tasksSnapshot = await getDocs(tasksQuery);
-            tasksSnapshot.forEach(taskDoc => {
-                batch.update(taskDoc.ref, { title: `New Project for ${updatedData.companyName}` });
-            });
+      const batch = writeBatch(db);
+      const clientRef = doc(db, 'clients', clientId);
+      batch.update(clientRef, updatedData as { [x: string]: any });
+  
+      if (currentClientData.companyName !== updatedData.companyName) {
+        // Iterate through each column in the sales pipeline to find and update deals
+        for (const column of initialSalesPipelineSeed) {
+          const dealsQuery = query(
+            collection(db, 'salesPipeline', column.id, 'deals'),
+            where("companyName", "==", currentClientData.companyName)
+          );
+          const dealsSnapshot = await getDocs(dealsQuery);
+          dealsSnapshot.forEach(dealDoc => {
+            batch.update(dealDoc.ref, { companyName: updatedData.companyName });
+          });
         }
-        
-        await batch.commit();
-
-        // Optimistic UI updates after successful batch write
-        setClients(prev => prev.map(c => c.id === clientId ? { ...c, ...updatedData } : c));
-
-        if (currentClientData.companyName !== updatedData.companyName) {
-            const newCompanyName = updatedData.companyName;
-            setSalesPipeline(prev => prev.map(col => ({
-                ...col,
-                deals: col.deals.map(d => d.companyName === currentClientData.companyName ? { ...d, companyName: newCompanyName } : d)
-            })));
-            setProjectPipeline(prev => prev.map(col => ({
-                ...col,
-                tasks: col.tasks.map(t => t.title.includes(currentClientData.companyName) ? { ...t, title: `New Project for ${newCompanyName}` } : t)
-            })));
-        }
-
+  
+        // Use collectionGroup query for project tasks as it's less nested
+        const tasksQuery = query(collectionGroup(db, 'tasks'), where("title", "==", `New Project for ${currentClientData.companyName}`));
+        const tasksSnapshot = await getDocs(tasksQuery);
+        tasksSnapshot.forEach(taskDoc => {
+            batch.update(taskDoc.ref, { title: `New Project for ${updatedData.companyName}` });
+        });
+      }
+      
+      await batch.commit();
+  
+      // Optimistic UI updates after successful batch write
+      setClients(prev => prev.map(c => c.id === clientId ? { ...c, ...updatedData } : c));
+  
+      if (currentClientData.companyName !== updatedData.companyName) {
+        const newCompanyName = updatedData.companyName;
+        setSalesPipeline(prev => prev.map(col => ({
+          ...col,
+          deals: col.deals.map(d => d.companyName === currentClientData.companyName ? { ...d, companyName: newCompanyName } : d)
+        })));
+        setProjectPipeline(prev => prev.map(col => ({
+          ...col,
+          tasks: col.tasks.map(t => t.title.includes(currentClientData.companyName) ? { ...t, title: `New Project for ${newCompanyName}` } : t)
+        })));
+      }
+  
     } catch (error) {
-        console.error("Error updating client and related documents: ", error);
-        setClients(originalClients);
-        setSalesPipeline(originalSalesPipeline);
-        setProjectPipeline(originalProjectPipeline);
-        toast({ title: 'Error', description: 'Failed to update client.', variant: 'destructive' });
+      console.error("Error updating client and related documents: ", error);
+      setClients(originalClients);
+      setSalesPipeline(originalSalesPipeline);
+      setProjectPipeline(originalProjectPipeline);
+      toast({ title: 'Error', description: 'Failed to update client.', variant: 'destructive' });
     }
-};
+  };
 
   const deleteClient = async (clientId: string) => {
     const originalClients = JSON.parse(JSON.stringify(clients));
