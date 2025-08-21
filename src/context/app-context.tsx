@@ -105,6 +105,7 @@ const createClientSlug = (companyName: string): string => {
 interface AppContextType {
   clients: Client[];
   addClient: (client: Omit<Client, 'id'>) => Promise<void>;
+  updateClient: (clientId: string, updatedData: Partial<Omit<Client, 'id'>>) => Promise<void>;
   deleteClient: (clientId: string) => Promise<void>;
   salesPipeline: SalesPipelineColumn[];
   addDeal: (deal: Omit<Deal, 'id' | 'order'>) => Promise<void>;
@@ -258,6 +259,19 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         toast({ title: 'Error', description: 'Failed to add client.', variant: 'destructive' });
     }
   };
+
+  const updateClient = async (clientId: string, updatedData: Partial<Omit<Client, 'id'>>) => {
+    const originalClients = JSON.parse(JSON.stringify(clients));
+    setClients(prev => prev.map(c => c.id === clientId ? { ...c, ...updatedData } : c));
+    try {
+        const clientRef = doc(db, 'clients', clientId);
+        await updateDoc(clientRef, serializeDates(updatedData));
+    } catch (error) {
+        console.error("Error updating client: ", error);
+        setClients(originalClients);
+        toast({ title: 'Error', description: 'Failed to update client.', variant: 'destructive' });
+    }
+  };
   
   const deleteClient = async (clientId: string) => {
     const originalClients = JSON.parse(JSON.stringify(clients));
@@ -398,13 +412,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         } else {
             const sourceDealRef = doc(db, 'salesPipeline', source.droppableId, 'deals', draggableId);
             const destDealRef = doc(db, 'salesPipeline', destination.droppableId, 'deals', draggableId);
-
+            
             const dealDoc = await getDoc(sourceDealRef);
-            if(dealDoc.exists()) {
+            if(dealDoc.exists()){
                 batch.set(destDealRef, {...dealDoc.data(), order: destination.index});
                 batch.delete(sourceDealRef);
             }
-
+            
             sourceCol.deals.forEach((deal: Deal, index: number) => {
                 const dealRef = doc(db, 'salesPipeline', sourceCol.id, 'deals', deal.id);
                 batch.update(dealRef, { order: index });
@@ -425,6 +439,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
+    const originalSalesPipeline = JSON.parse(JSON.stringify(salesPipeline));
+    const originalProjectPipeline = JSON.parse(JSON.stringify(projectPipeline));
+    const originalClients = JSON.parse(JSON.stringify(clients));
+  
     const clientSlug = createClientSlug(deal.companyName);
     const clientRef = doc(db, 'clients', clientSlug);
     const sourceDealRef = doc(db, 'salesPipeline', sourceColumnId, 'deals', deal.id);
@@ -434,10 +452,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     let clientCreated = false;
     let newProjectTask: ProjectTask | null = null;
     
-    const originalSalesPipeline = JSON.parse(JSON.stringify(salesPipeline));
-    const originalProjectPipeline = JSON.parse(JSON.stringify(projectPipeline));
-    const originalClients = JSON.parse(JSON.stringify(clients));
-
     try {
       await runTransaction(db, async (transaction) => {
         const clientDoc = await transaction.get(clientRef);
@@ -686,7 +700,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <AppContext.Provider value={{
-      clients, addClient, deleteClient,
+      clients, addClient, updateClient, deleteClient,
       salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, handleDealWon,
       projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline,
       tasks, addTask, updateTask, deleteTask

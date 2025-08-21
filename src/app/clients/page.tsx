@@ -189,6 +189,141 @@ function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Omit<Client, '
   );
 }
 
+function EditClientDialog({ client, onClientUpdate, children }: { client: Client; onClientUpdate: (clientId: string, data: Omit<Client, 'id'>) => void; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const form = useForm<z.infer<typeof clientSchema>>({
+    resolver: zodResolver(clientSchema),
+    defaultValues: {
+      companyName: client.companyName,
+      industry: client.industry,
+      city: client.city,
+      website: client.website,
+      companySize: client.companySize,
+      mainOfficeAddress: client.mainOfficeAddress,
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof clientSchema>) {
+    onClientUpdate(client.id, values);
+    setOpen(false);
+    toast({
+      title: 'Client Updated',
+      description: `${values.companyName} has been updated.`,
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{children}</DialogTrigger>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle>Edit Client</DialogTitle>
+          <DialogDescription>Update the details for {client.companyName}.</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="companyName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Company Name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Innovate Inc." {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="industry"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Industry</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., Technology" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="city"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>City</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., San Francisco" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <FormField
+              control={form.control}
+              name="website"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Website</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., https://innovate.com" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="companySize"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Company Size</FormLabel>
+                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a size range" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="1-9">1-9 employees</SelectItem>
+                      <SelectItem value="10-49">10-49 employees</SelectItem>
+                      <SelectItem value="50-200">50-200 employees</SelectItem>
+                      <SelectItem value="201-500">201-500 employees</SelectItem>
+                      <SelectItem value="501+">501+ employees</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="mainOfficeAddress"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Main Office Address</FormLabel>
+                  <FormControl>
+                    <Textarea placeholder="e.g., 123 Market St, San Francisco, CA 94103" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <DialogFooter>
+              <Button type="submit">Save Changes</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: Client; onDealAdd: (deal: Omit<Deal, 'id' | 'order'>) => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
@@ -314,11 +449,15 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
 
 
 export default function ClientsPage() {
-  const { clients, addClient, deleteClient, addDeal, projectPipeline, salesPipeline } = useAppContext();
+  const { clients, addClient, deleteClient, addDeal, projectPipeline, salesPipeline, updateClient } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (clientData: Omit<Client, 'id'>) => {
     addClient(clientData);
+  };
+
+  const handleClientUpdate = (clientId: string, clientData: Omit<Client, 'id'>) => {
+    updateClient(clientId, clientData);
   };
 
   const handleClientDelete = (clientId: string) => {
@@ -392,7 +531,11 @@ export default function ClientsPage() {
                       </DropdownMenuItem>
                     </CreateDealFromClientDialog>
                     <DropdownMenuItem>View Details</DropdownMenuItem>
-                    <DropdownMenuItem>Edit</DropdownMenuItem>
+                    <EditClientDialog client={client} onClientUpdate={handleClientUpdate}>
+                      <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                        Edit
+                      </DropdownMenuItem>
+                    </EditClientDialog>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <DropdownMenuItem
