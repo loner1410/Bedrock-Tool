@@ -189,7 +189,7 @@ function AddClientDialog({ onClientAdd }: { onClientAdd: (client: Omit<Client, '
   );
 }
 
-function EditClientDialog({ client, onClientUpdate, children }: { client: Client; onClientUpdate: (clientId: string, data: Omit<Client, 'id'>) => void; children: React.ReactNode }) {
+function EditClientDialog({ client, onClientUpdate, children }: { client: Client; onClientUpdate: (clientId: string, currentClientData: Client, data: Omit<Client, 'id'>) => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof clientSchema>>({
@@ -205,7 +205,7 @@ function EditClientDialog({ client, onClientUpdate, children }: { client: Client
   });
 
   function onSubmit(values: z.infer<typeof clientSchema>) {
-    onClientUpdate(client.id, values);
+    onClientUpdate(client.id, client, values);
     setOpen(false);
     toast({
       title: 'Client Updated',
@@ -456,8 +456,8 @@ export default function ClientsPage() {
     addClient(clientData);
   };
 
-  const handleClientUpdate = (clientId: string, clientData: Omit<Client, 'id'>) => {
-    updateClient(clientId, clientData);
+  const handleClientUpdate = (clientId: string, currentClientData: Client, clientData: Omit<Client, 'id'>) => {
+    updateClient(clientId, currentClientData, clientData);
   };
 
   const handleClientDelete = (clientId: string) => {
