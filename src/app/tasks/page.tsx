@@ -25,11 +25,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
-import { Textarea } from '@/components/ui/textarea';
 import { useAppContext } from '@/context/app-context';
 import { Task, Priority, Status } from '@/lib/types';
 import { Input } from '@/components/ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { EditTaskDialog } from './EditTaskDialog';
 
 
 const priorityClasses: Record<Priority, string> = {
@@ -114,69 +114,19 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<Task, 'id'>) => v
   )
 }
 
-
-function EditTaskDialog({ task, onTaskUpdate, children }: { task: Task; onTaskUpdate: (taskId: string, updatedData: Partial<Task>) => void; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const { toast } = useToast();
-  const form = useForm<z.infer<typeof taskSchema>>({
-    resolver: zodResolver(taskSchema),
-    defaultValues: {
-      title: task.title,
-    },
-  });
-
-  function onSubmit(values: z.infer<typeof taskSchema>) {
-    onTaskUpdate(task.id, values);
-    setOpen(false);
-    toast({
-      title: 'Task Updated',
-      description: `The task "${values.title}" has been updated.`,
-    });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>Edit Task</DialogTitle>
-          <DialogDescription>Update the details for this task.</DialogDescription>
-        </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Task Title</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder="e.g., Update Q3 financial report" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <DialogFooter>
-              <Button type="submit">Save Changes</Button>
-            </DialogFooter>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 export default function InternalTasksPage() {
-  const { tasks, addTask, updateTask, deleteTask } = useAppContext();
+  const { tasks, addTask, deleteTask } = useAppContext();
   const { toast } = useToast();
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+
+  const handleEditClick = (task: Task) => {
+    setSelectedTask(task);
+    setIsEditDialogOpen(true);
+  };
 
   const handleTaskAdd = (taskData: Omit<Task, 'id'>) => {
     addTask(taskData);
-  };
-
-  const handleTaskUpdate = (taskId: string, updatedData: Partial<Task>) => {
-    updateTask(taskId, updatedData);
   };
 
   const handleTaskDelete = (taskId: string) => {
@@ -237,9 +187,7 @@ export default function InternalTasksPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <EditTaskDialog task={task} onTaskUpdate={handleTaskUpdate}>
-                           <DropdownMenuItem onSelect={(e) => e.preventDefault()}>Edit Task</DropdownMenuItem>
-                        </EditTaskDialog>
+                         <DropdownMenuItem onSelect={() => handleEditClick(task)}>Edit Task</DropdownMenuItem>
                         <DropdownMenuItem>Change Status</DropdownMenuItem>
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
@@ -274,6 +222,11 @@ export default function InternalTasksPage() {
           </Table>
         </CardContent>
       </Card>
+      <EditTaskDialog
+        task={selectedTask}
+        isOpen={isEditDialogOpen}
+        onClose={() => setIsEditDialogOpen(false)}
+      />
     </>
   );
 }
