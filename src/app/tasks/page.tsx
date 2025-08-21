@@ -1,7 +1,7 @@
 
 'use client';
 
-import { MoreHorizontal, PlusCircle } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Calendar as CalendarIcon } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,10 @@ import { useAppContext } from '@/context/app-context';
 import { Task, Priority, Status } from '@/lib/types';
 import { Input } from '@/components/ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { EditTaskDialog } from './EditTaskDialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { cn } from '@/lib/utils';
 
 
 const priorityClasses: Record<Priority, string> = {
@@ -115,27 +118,28 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<Task, 'id'>) => v
 }
 
 export default function InternalTasksPage() {
-  const { tasks, addTask, deleteTask } = useAppContext();
+  const { tasks, addTask, deleteTask, updateTask } = useAppContext();
   const { toast } = useToast();
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-
-  const handleEditClick = (task: Task) => {
-    setSelectedTask(task);
-    setIsEditDialogOpen(true);
-  };
 
   const handleTaskAdd = (taskData: Omit<Task, 'id'>) => {
     addTask(taskData);
   };
 
-  const handleTaskDelete = (taskId: string) => {
+  const handleTaskDelete = (taskId: string, taskTitle: string) => {
     deleteTask(taskId);
     toast({
       title: 'Task Deleted',
-      description: 'The internal task has been removed.',
+      description: `The task "${taskTitle}" has been removed.`,
     });
   };
+
+  const handleTaskUpdate = (taskId: string, updatedData: Partial<Task>) => {
+    updateTask(taskId, updatedData);
+    toast({
+      title: "Task Updated",
+      description: "Your changes have been saved.",
+    });
+  }
 
   return (
     <>
@@ -168,16 +172,59 @@ export default function InternalTasksPage() {
                       <span>{task.assignee.name}</span>
                     </div>
                   </TableCell>
-                  <TableCell>{format(task.dueDate, 'MMM d, yyyy')}</TableCell>
                   <TableCell>
-                    <Badge variant="outline" className={priorityClasses[task.priority]}>
-                      {task.priority}
-                    </Badge>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant={"outline"}
+                          className={cn(
+                            "w-[180px] justify-start text-left font-normal",
+                            !task.dueDate && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {task.dueDate ? format(task.dueDate, "MMM d, yyyy") : <span>Pick a date</span>}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0">
+                        <Calendar
+                          mode="single"
+                          selected={task.dueDate}
+                          onSelect={(date) => date && handleTaskUpdate(task.id, { dueDate: date })}
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="secondary" className={statusClasses[task.status]}>
-                      {task.status}
-                    </Badge>
+                    <Select
+                      value={task.priority}
+                      onValueChange={(value: Priority) => handleTaskUpdate(task.id, { priority: value })}
+                    >
+                      <SelectTrigger className="w-[120px]">
+                        <SelectValue placeholder="Select priority" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="High">High</SelectItem>
+                        <SelectItem value="Medium">Medium</SelectItem>
+                        <SelectItem value="Low">Low</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                  <TableCell>
+                    <Select
+                        value={task.status}
+                        onValueChange={(value: Status) => handleTaskUpdate(task.id, { status: value })}
+                    >
+                        <SelectTrigger className="w-[140px]">
+                            <SelectValue placeholder="Select status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="To Do">To Do</SelectItem>
+                            <SelectItem value="In Progress">In Progress</SelectItem>
+                            <SelectItem value="Done">Done</SelectItem>
+                        </SelectContent>
+                    </Select>
                   </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
@@ -187,8 +234,8 @@ export default function InternalTasksPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                         <DropdownMenuItem onSelect={() => handleEditClick(task)}>Edit Task</DropdownMenuItem>
-                        <DropdownMenuItem>Change Status</DropdownMenuItem>
+                         <DropdownMenuItem>Edit Title</DropdownMenuItem>
+                        <DropdownMenuItem>Reassign</DropdownMenuItem>
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
                                 <DropdownMenuItem
@@ -207,7 +254,7 @@ export default function InternalTasksPage() {
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => handleTaskDelete(task.id)}>
+                                <AlertDialogAction onClick={() => handleTaskDelete(task.id, task.title)}>
                                     Delete
                                 </AlertDialogAction>
                                 </AlertDialogFooter>
@@ -222,11 +269,6 @@ export default function InternalTasksPage() {
           </Table>
         </CardContent>
       </Card>
-      <EditTaskDialog
-        task={selectedTask}
-        isOpen={isEditDialogOpen}
-        onClose={() => setIsEditDialogOpen(false)}
-      />
     </>
   );
 }
