@@ -455,7 +455,7 @@ export default function SalesKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {salesPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
+              <Droppable key={column.id} droppableId={column.id}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}

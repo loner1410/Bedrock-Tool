@@ -237,7 +237,7 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
   );
 }
 
-function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<ProjectTask, 'id' | 'order'>) => void }) {
+function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<ProjectTask, 'id' | 'order' | 'clientId'>) => void }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const form = useForm<z.infer<typeof taskSchema>>({
@@ -249,7 +249,7 @@ function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<ProjectTask, 'id'
   });
 
   function onSubmit(values: z.infer<typeof taskSchema>) {
-    const newTaskData: Omit<ProjectTask, 'id' | 'order'> = {
+    const newTaskData: Omit<ProjectTask, 'id' | 'order'| 'clientId'> = {
       title: values.title,
       dueDate: new Date(),
       assignees: [],
@@ -324,7 +324,7 @@ export default function ProjectsKanbanPage() {
     { id: 'completed', title: 'Completed' },
   ];
 
-  const handleTaskAdd = (taskData: Omit<ProjectTask, 'id' | 'order'>) => {
+  const handleTaskAdd = (taskData: Omit<ProjectTask, 'id' | 'order' | 'clientId'>) => {
     addProject(taskData);
   };
   
@@ -371,7 +371,7 @@ export default function ProjectsKanbanPage() {
         <DragDropContext onDragEnd={onDragEnd}>
           <KanbanBoard>
             {projectPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id} isDropDisabled={false} isCombineEnabled={false} ignoreContainerClipping={false}>
+              <Droppable key={column.id} droppableId={column.id}>
                 {(provided) => (
                   <KanbanColumn
                     ref={provided.innerRef}
