@@ -12,7 +12,7 @@ import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { PageHeader } from '@/components/page-header';
 import { format } from 'date-fns';
 import { useState, useEffect } from 'react';
-import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
+import { Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
 import {
   Dialog,
   DialogContent,
@@ -315,15 +315,6 @@ export default function ProjectsKanbanPage() {
     setIsClient(true);
   }, []);
   
-  const initialProjectPipeline: Omit<ProjectPipelineColumn, 'tasks'>[] = [
-    { id: 'scoping', title: 'Scoping' },
-    { id: 'planning', title: 'Planning' },
-    { id: 'executing', title: 'Executing' },
-    { id: 'pending-qc', title: 'Pending QC' },
-    { id: 'closing', title: 'Closing' },
-    { id: 'completed', title: 'Completed' },
-  ];
-
   const handleTaskAdd = (taskData: Omit<ProjectTask, 'id' | 'order' | 'clientId'>) => {
     addProject(taskData);
   };
@@ -368,40 +359,38 @@ export default function ProjectsKanbanPage() {
         <AddTaskDialog onTaskAdd={handleTaskAdd} />
       </PageHeader>
       {isClient ? (
-        <DragDropContext onDragEnd={onDragEnd}>
-          <KanbanBoard>
-            {projectPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id}>
-                {(provided) => (
-                  <KanbanColumn
-                    ref={provided.innerRef}
-                    {...provided.droppableProps}
-                    title={column.title}
-                    count={column.tasks.length}
-                  >
-                    {column.tasks.map((task, index) => (
-                      <Draggable key={task.id} draggableId={task.id} index={index}>
-                        {(provided) => (
-                          <div
-                            ref={provided.innerRef}
-                            {...provided.draggableProps}
-                            {...provided.dragHandleProps}
-                          >
-                            <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} onTaskDelete={handleTaskDelete} />
-                          </div>
-                        )}
-                      </Draggable>
-                    ))}
-                    {provided.placeholder}
-                  </KanbanColumn>
-                )}
-              </Droppable>
-            ))}
-          </KanbanBoard>
-        </DragDropContext>
+        <KanbanBoard onDragEnd={onDragEnd}>
+          {projectPipeline.map((column) => (
+            <Droppable key={column.id} droppableId={column.id}>
+              {(provided) => (
+                <KanbanColumn
+                  ref={provided.innerRef}
+                  {...provided.droppableProps}
+                  title={column.title}
+                  count={column.tasks.length}
+                >
+                  {column.tasks.map((task, index) => (
+                    <Draggable key={task.id} draggableId={task.id} index={index}>
+                      {(provided) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.draggableProps}
+                          {...provided.dragHandleProps}
+                        >
+                          <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={handleTaskUpdate} onTaskDelete={handleTaskDelete} />
+                        </div>
+                      )}
+                    </Draggable>
+                  ))}
+                  {provided.placeholder}
+                </KanbanColumn>
+              )}
+            </Droppable>
+          ))}
+        </KanbanBoard>
       ) : (
         <KanbanBoard>
-          {initialProjectPipeline.map((column) => (
+          {projectPipeline.map((column) => (
              <KanbanColumn key={column.id} title={column.title} count={0} >
               <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
             </KanbanColumn>

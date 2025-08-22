@@ -25,7 +25,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
-import { DragDropContext, Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
+import { Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppContext } from '@/context/app-context';
 import { Deal, SalesPipelineColumn } from '@/lib/types';
@@ -452,37 +452,35 @@ export default function SalesKanbanPage() {
         <AddDealDialog onDealAdd={handleDealAdd} />
       </PageHeader>
       {isClient ? (
-        <DragDropContext onDragEnd={onDragEnd}>
-          <KanbanBoard>
-            {salesPipeline.map((column) => (
-              <Droppable key={column.id} droppableId={column.id}>
-                {(provided) => (
-                  <KanbanColumn
-                    ref={provided.innerRef}
-                    {...provided.droppableProps}
-                    title={column.title}
-                    count={column.deals.length}
-                  >
-                    {column.deals.map((deal, index) => (
-                      <Draggable key={deal.id} draggableId={deal.id} index={index}>
-                        {(provided) => (
-                          <div
-                            ref={provided.innerRef}
-                            {...provided.draggableProps}
-                            {...provided.dragHandleProps}
-                          >
-                            <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={handleDealUpdate} onDealDelete={handleDealDelete} />
-                          </div>
-                        )}
-                      </Draggable>
-                    ))}
-                    {provided.placeholder}
-                  </KanbanColumn>
-                )}
-              </Droppable>
-            ))}
-          </KanbanBoard>
-        </DragDropContext>
+        <KanbanBoard onDragEnd={onDragEnd}>
+          {salesPipeline.map((column) => (
+            <Droppable key={column.id} droppableId={column.id}>
+              {(provided) => (
+                <KanbanColumn
+                  ref={provided.innerRef}
+                  {...provided.droppableProps}
+                  title={column.title}
+                  count={column.deals.length}
+                >
+                  {column.deals.map((deal, index) => (
+                    <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                      {(provided) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.draggableProps}
+                          {...provided.dragHandleProps}
+                        >
+                          <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={handleDealUpdate} onDealDelete={handleDealDelete} />
+                        </div>
+                      )}
+                    </Draggable>
+                  ))}
+                  {provided.placeholder}
+                </KanbanColumn>
+              )}
+            </Droppable>
+          ))}
+        </KanbanBoard>
       ) : (
         <KanbanBoard>
           {initialSalesPipeline.map((column) => (
