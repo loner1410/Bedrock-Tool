@@ -18,7 +18,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAppContext } from '@/context/app-context';
 import { useToast } from '@/hooks/use-toast';
 import { Deal } from '@/lib/types';
-import { Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
+import { DropResult } from 'react-beautiful-dnd';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -26,6 +26,8 @@ import { format } from 'date-fns';
 import { Calendar, MoreHorizontal, StickyNote, Calendar as CalendarIcon, ArrowLeft, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AddDealDialog } from './add-deal-dialog';
+import { SafeDraggable } from '../dnd/SafeDraggable';
+import { SafeDroppable } from '../dnd/SafeDroppable';
 
 const editDealSchema = z.object({
   meetingDate: z.date().optional(),
@@ -306,7 +308,7 @@ export default function SalesKanbanWrapper() {
             
             <KanbanBoard onDragEnd={onDragEnd}>
                 {salesPipeline.map((column, colIndex) => (
-                    <Droppable
+                    <SafeDroppable
                       key={String(column.id)}
                       droppableId={String(column.id)}
                       isDropDisabled={column.id === 'closed-lost'}
@@ -320,7 +322,7 @@ export default function SalesKanbanWrapper() {
                                 count={column.deals.length}
                             >
                                 {column.deals.map((deal, index) => (
-                                    <Draggable
+                                    <SafeDraggable
                                       key={deal.id}
                                       draggableId={String(deal.id)}
                                       index={index}
@@ -343,12 +345,12 @@ export default function SalesKanbanWrapper() {
                                                 />
                                             </div>
                                         )}
-                                    </Draggable>
+                                    </SafeDraggable>
                                 ))}
                                 {provided.placeholder}
                             </KanbanColumn>
                         )}
-                    </Droppable>
+                    </SafeDroppable>
                 ))}
             </KanbanBoard>
             

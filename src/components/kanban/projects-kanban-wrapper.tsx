@@ -19,13 +19,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useAppContext } from '@/context/app-context';
 import { useToast } from '@/hooks/use-toast';
 import { ProjectTask } from '@/lib/types';
-import { Draggable, Droppable, DropResult } from 'react-beautiful-dnd';
+import { DropResult } from 'react-beautiful-dnd';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
 import { MoreHorizontal, Calendar, MessageCircle, Paperclip, Trash2, ArrowLeft, ArrowRight } from 'lucide-react';
 import { AddTaskDialog } from './add-project-task-dialog';
+import { SafeDroppable } from '../dnd/SafeDroppable';
+import { SafeDraggable } from '../dnd/SafeDraggable';
 
 const taskSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
@@ -322,7 +324,7 @@ export default function ProjectsKanbanWrapper() {
             
               <KanbanBoard onDragEnd={onDragEnd}>
                   {projectPipeline.map((column, colIndex) => (
-                      <Droppable
+                      <SafeDroppable
                         key={String(column.id)}
                         droppableId={String(column.id)}
                         isDropDisabled={false}
@@ -336,7 +338,7 @@ export default function ProjectsKanbanWrapper() {
                                   count={column.tasks.length}
                               >
                                   {column.tasks.map((task, index) => (
-                                      <Draggable
+                                      <SafeDraggable
                                         key={task.id}
                                         draggableId={String(task.id)}
                                         index={index}
@@ -360,12 +362,12 @@ export default function ProjectsKanbanWrapper() {
                                                 />
                                               </div>
                                           )}
-                                      </Draggable>
+                                      </SafeDraggable>
                                   ))}
                                   {provided.placeholder}
                               </KanbanColumn>
                           )}
-                      </Droppable>
+                      </SafeDroppable>
                   ))}
               </KanbanBoard>
             
