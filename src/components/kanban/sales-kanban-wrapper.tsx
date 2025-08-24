@@ -23,7 +23,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
-import { Calendar, MoreHorizontal, PlusCircle, StickyNote, Calendar as CalendarIcon } from 'lucide-react';
+import { Calendar, MoreHorizontal, PlusCircle, StickyNote, Calendar as CalendarIcon, ArrowLeft, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AddDealDialog } from './add-deal-dialog';
 
@@ -31,15 +31,6 @@ const editDealSchema = z.object({
   meetingDate: z.date().optional(),
   meetingNotes: z.string().optional(),
 });
-
-const initialSalesPipeline = [
-    { id: 'proposal-sent', title: 'Proposal Sent', deals: [] },
-    { id: 'meet-scheduled', title: 'Meet Scheduled', deals: [] },
-    { id: 'proposal-development', title: 'Proposal Development', deals: [] },
-    { id: 'negotiation', title: 'Negotiation', deals: [] },
-    { id: 'closed-won', title: 'Closed Won', deals: [] },
-    { id: 'closed-lost', title: 'Closed Lost', deals: [] },
-];
 
 function EditDealDialog({ deal, columnId, onDealUpdate, children }: { deal: Deal, columnId: string, onDealUpdate: (dealId: string, columnId: string, updatedData: Partial<Deal>) => void, children: React.ReactNode }) {
     const [open, setOpen] = useState(false);
@@ -134,7 +125,7 @@ function EditDealDialog({ deal, columnId, onDealUpdate, children }: { deal: Deal
     );
   }
 
-function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }: { deal: Deal, columnId: string, onDealUpdate: (dealId: string, columnId: string, updatedData: Partial<Deal>) => void, onDealDelete: (dealId: string, columnId: string) => void, [key: string]: any }) {
+function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, onMove, isFirstColumn, isLastColumn, ...props }: { deal: Deal, columnId: string, onDealUpdate: (dealId: string, columnId: string, updatedData: Partial<Deal>) => void, onDealDelete: (dealId: string, columnId: string) => void, onMove: (dealId: string, columnId: string, direction: 'left' | 'right') => void, isFirstColumn: boolean, isLastColumn: boolean, [key: string]: any }) {
   return (
     <Card {...props}>
       <CardHeader className="p-4">
@@ -194,19 +185,29 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }:
           </div>
         </div>
       </CardContent>
-      <CardFooter className="flex items-center justify-start gap-4 p-4 pt-0 text-xs text-muted-foreground">
-        {deal.meetingDate && (
-          <div className="flex items-center gap-1">
-            <Calendar className="w-3 h-3" />
-            <span>{format(deal.meetingDate, 'MMM d')}</span>
-          </div>
-        )}
-        {deal.meetingNotes && (
-           <div className="flex items-center gap-1">
-            <StickyNote className="w-3 h-3" />
-            <span>Notes Added</span>
-          </div>
-        )}
+      <CardFooter className="flex items-center justify-between p-4 pt-0">
+        <div className="flex items-center gap-4 text-xs text-muted-foreground">
+            {deal.meetingDate && (
+              <div className="flex items-center gap-1">
+                <Calendar className="w-3 h-3" />
+                <span>{format(deal.meetingDate, 'MMM d')}</span>
+              </div>
+            )}
+            {deal.meetingNotes && (
+               <div className="flex items-center gap-1">
+                <StickyNote className="w-3 h-3" />
+                <span>Notes Added</span>
+              </div>
+            )}
+        </div>
+        <div className="flex items-center">
+            <Button variant="ghost" size="icon" onClick={() => onMove(deal.id, columnId, 'left')} disabled={isFirstColumn}>
+                <ArrowLeft className="w-4 h-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => onMove(deal.id, columnId, 'right')} disabled={isLastColumn}>
+                <ArrowRight className="w-4 h-4" />
+            </Button>
+        </div>
       </CardFooter>
     </Card>
   );
@@ -240,50 +241,84 @@ export default function SalesKanbanWrapper() {
         }
     };
 
+    const handleMove = (dealId: string, columnId: string, direction: 'left' | 'right') => {
+        const movablePipeline = salesPipeline.filter(c => c.id !== 'closed-lost');
+        const sourceColIndex = movablePipeline.findIndex(c => c.id === columnId);
+        const sourceDealIndex = movablePipeline[sourceColIndex].deals.findIndex(d => d.id === dealId);
+        
+        if (sourceColIndex === -1 || sourceDealIndex === -1) return;
+    
+        const destColIndex = direction === 'left' ? sourceColIndex - 1 : sourceColIndex + 1;
+        if (destColIndex < 0 || destColIndex >= movablePipeline.length) return;
+        
+        const destinationColumn = movablePipeline[destColIndex];
+
+        if (destinationColumn.id === 'closed-won') {
+            const dealToMove = movablePipeline[sourceColIndex].deals[sourceDealIndex];
+            handleDealWon(dealToMove, columnId);
+        } else {
+            const source = { droppableId: columnId, index: sourceDealIndex };
+            const destination = { droppableId: destinationColumn.id, index: 0 };
+            reorderSalesPipeline(source, destination, dealId);
+        }
+    };
+
+    if (!isClient) {
+        return (
+            <div className="flex gap-4 pb-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                    <KanbanColumn key={i} title={<div className="h-6 bg-muted rounded w-24 animate-pulse" />} count={0}>
+                        <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
+                    </KanbanColumn>
+                ))}
+            </div>
+        )
+    }
+
     return (
         <>
             <div className="flex justify-end mb-4">
                 <AddDealDialog onDealAdd={addDeal} />
             </div>
-            {isClient ? (
-                <KanbanBoard onDragEnd={onDragEnd}>
-                    {salesPipeline.map((column) => (
-                        <Droppable key={column.id} droppableId={column.id}>
-                            {(provided) => (
-                                <KanbanColumn
-                                    ref={provided.innerRef}
-                                    {...provided.droppableProps}
-                                    title={column.title}
-                                    count={column.deals.length}
-                                >
-                                    {column.deals.map((deal, index) => (
-                                        <Draggable key={deal.id} draggableId={deal.id} index={index}>
-                                            {(provided) => (
-                                                <div
-                                                    ref={provided.innerRef}
-                                                    {...provided.draggableProps}
-                                                    {...provided.dragHandleProps}
-                                                >
-                                                    <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={updateDeal} onDealDelete={deleteDeal} />
-                                                </div>
-                                            )}
-                                        </Draggable>
-                                    ))}
-                                    {provided.placeholder}
-                                </KanbanColumn>
-                            )}
-                        </Droppable>
-                    ))}
-                </KanbanBoard>
-            ) : (
-                <div className="flex gap-4 pb-4">
-                    {initialSalesPipeline.map((column) => (
-                        <KanbanColumn key={column.id} title={column.title} count={0}>
-                            <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
-                        </KanbanColumn>
-                    ))}
-                </div>
-            )}
+            
+            <KanbanBoard onDragEnd={onDragEnd}>
+                {salesPipeline.map((column, colIndex) => (
+                    <Droppable key={column.id} droppableId={column.id}>
+                        {(provided) => (
+                            <KanbanColumn
+                                ref={provided.innerRef}
+                                {...provided.droppableProps}
+                                title={column.title}
+                                count={column.deals.length}
+                            >
+                                {column.deals.map((deal, index) => (
+                                    <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                                        {(provided) => (
+                                            <div
+                                                ref={provided.innerRef}
+                                                {...provided.draggableProps}
+                                                {...provided.dragHandleProps}
+                                            >
+                                                <SalesDealCard 
+                                                    deal={deal} 
+                                                    columnId={column.id} 
+                                                    onDealUpdate={updateDeal} 
+                                                    onDealDelete={deleteDeal}
+                                                    onMove={handleMove}
+                                                    isFirstColumn={colIndex === 0}
+                                                    isLastColumn={column.id === 'closed-won'}
+                                                />
+                                            </div>
+                                        )}
+                                    </Draggable>
+                                ))}
+                                {provided.placeholder}
+                            </KanbanColumn>
+                        )}
+                    </Droppable>
+                ))}
+            </KanbanBoard>
+            
         </>
     );
 }

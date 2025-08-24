@@ -24,7 +24,7 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
-import { MoreHorizontal, PlusCircle, Calendar, MessageCircle, Paperclip, Trash2 } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Calendar, MessageCircle, Paperclip, Trash2, ArrowLeft, ArrowRight } from 'lucide-react';
 import { AddTaskDialog } from './add-project-task-dialog';
 
 const taskSchema = z.object({
@@ -129,7 +129,7 @@ function EditTaskDialog({ task, columnId, onTaskUpdate, children }: { task: Proj
     );
   }
 
-function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTaskDelete, ...props }: { task: ProjectTask, columnId: string, onSubtaskToggle: (taskId: string, subtaskId: string, columnId: string) => void, onTaskUpdate: (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => void, onTaskDelete: (taskId: string, columnId: string) => void, [key: string]: any }) {
+function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTaskDelete, onMove, isFirstColumn, isLastColumn, ...props }: { task: ProjectTask, columnId: string, onSubtaskToggle: (taskId: string, subtaskId: string, columnId: string) => void, onTaskUpdate: (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => void, onTaskDelete: (taskId: string, columnId: string) => void, onMove: (taskId: string, columnId: string, direction: 'left' | 'right') => void, isFirstColumn: boolean, isLastColumn: boolean, [key: string]: any }) {
     const completedSubtasks = task.subtasks.filter((st) => st.completed).length;
     const progress = task.subtasks.length > 0 ? (completedSubtasks / task.subtasks.length) * 100 : 0;
   
@@ -214,27 +214,26 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
                   <span>{task.attachments}</span>
               </div>
           </div>
-          <div className="flex -space-x-2">
-              {task.assignees.map(assignee => (
-                  <Avatar key={assignee.name} className="w-8 h-8 border-2 border-card">
-                      <AvatarImage src={assignee.avatarUrl} alt={assignee.name} data-ai-hint="person" />
-                      <AvatarFallback>{assignee.fallback}</AvatarFallback>
-                  </Avatar>
-              ))}
+          <div className="flex items-center">
+            <Button variant="ghost" size="icon" onClick={() => onMove(task.id, columnId, 'left')} disabled={isFirstColumn}>
+              <ArrowLeft className="w-4 h-4" />
+            </Button>
+            <div className="flex -space-x-2">
+                {task.assignees.map(assignee => (
+                    <Avatar key={assignee.name} className="w-8 h-8 border-2 border-card">
+                        <AvatarImage src={assignee.avatarUrl} alt={assignee.name} data-ai-hint="person" />
+                        <AvatarFallback>{assignee.fallback}</AvatarFallback>
+                    </Avatar>
+                ))}
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => onMove(task.id, columnId, 'right')} disabled={isLastColumn}>
+              <ArrowRight className="w-4 h-4" />
+            </Button>
           </div>
         </CardFooter>
       </Card>
     );
   }
-
-const initialProjectPipeline = [
-    { id: 'scoping', title: 'Scoping', tasks: [] },
-    { id: 'planning', title: 'Planning', tasks: [] },
-    { id: 'executing', title: 'Executing', tasks: [] },
-    { id: 'pending-qc', title: 'Pending QC', tasks: [] },
-    { id: 'closing', title: 'Closing', tasks: [] },
-    { id: 'completed', title: 'Completed', tasks: [] },
-];
 
 export default function ProjectsKanbanWrapper() {
     const { projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline } = useAppContext();
@@ -254,6 +253,21 @@ export default function ProjectsKanbanWrapper() {
         reorderProjectPipeline(source, destination, draggableId);
     };
 
+    const handleMove = (taskId: string, columnId: string, direction: 'left' | 'right') => {
+        const sourceColIndex = projectPipeline.findIndex(c => c.id === columnId);
+        const sourceTaskIndex = projectPipeline[sourceColIndex].tasks.findIndex(t => t.id === taskId);
+    
+        if (sourceColIndex === -1 || sourceTaskIndex === -1) return;
+    
+        const destColIndex = direction === 'left' ? sourceColIndex - 1 : sourceColIndex + 1;
+        if (destColIndex < 0 || destColIndex >= projectPipeline.length) return;
+    
+        const source = { droppableId: columnId, index: sourceTaskIndex };
+        const destination = { droppableId: projectPipeline[destColIndex].id, index: 0 };
+    
+        reorderProjectPipeline(source, destination, taskId);
+    };
+
     const handleSubtaskToggle = (taskId: string, subtaskId: string, columnId: string) => {
         const column = projectPipeline.find(c => c.id === columnId);
         const task = column?.tasks.find(t => t.id === taskId);
@@ -265,14 +279,26 @@ export default function ProjectsKanbanWrapper() {
         }
     };
     
+    if (!isClient) {
+        return (
+            <div className="flex gap-4 pb-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                    <KanbanColumn key={i} title={<div className="h-6 bg-muted rounded w-24 animate-pulse" />} count={0}>
+                        <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
+                    </KanbanColumn>
+                ))}
+            </div>
+        );
+    }
+    
     return (
         <>
             <div className="flex justify-end mb-4">
               <AddTaskDialog onTaskAdd={addProject} />
             </div>
-            {isClient ? (
+            
               <KanbanBoard onDragEnd={onDragEnd}>
-                  {projectPipeline.map((column) => (
+                  {projectPipeline.map((column, colIndex) => (
                       <Droppable key={column.id} droppableId={column.id}>
                           {(provided) => (
                               <KanbanColumn
@@ -289,7 +315,16 @@ export default function ProjectsKanbanWrapper() {
                                                   {...provided.draggableProps}
                                                   {...provided.dragHandleProps}
                                               >
-                                                  <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={updateProjectTask} onTaskDelete={deleteProjectTask} />
+                                                  <ProjectTaskCard 
+                                                    task={task} 
+                                                    columnId={column.id} 
+                                                    onSubtaskToggle={handleSubtaskToggle} 
+                                                    onTaskUpdate={updateProjectTask} 
+                                                    onTaskDelete={deleteProjectTask}
+                                                    onMove={handleMove}
+                                                    isFirstColumn={colIndex === 0}
+                                                    isLastColumn={colIndex === projectPipeline.length - 1}
+                                                />
                                               </div>
                                           )}
                                       </Draggable>
@@ -300,15 +335,7 @@ export default function ProjectsKanbanWrapper() {
                       </Droppable>
                   ))}
               </KanbanBoard>
-            ) : (
-                <div className="flex gap-4 pb-4">
-                    {initialProjectPipeline.map((column) => (
-                       <KanbanColumn key={column.id} title={column.title} count={0} >
-                        <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
-                      </KanbanColumn>
-                    ))}
-                </div>
-            )}
+            
         </>
     );
 }
