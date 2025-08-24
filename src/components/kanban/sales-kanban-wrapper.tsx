@@ -235,12 +235,13 @@ export default function SalesKanbanWrapper() {
           if (dealToMove) {
             handleDealWon(dealToMove, source.droppableId);
           }
-        } else {
-          if (source.droppableId === destination.droppableId && source.index === destination.index) {
-            return;
-          }
-          reorderSalesPipeline(source, destination, draggableId);
+          return; // IMPORTANT: Prevent fall-through to reorder logic
         }
+
+        if (source.droppableId === destination.droppableId && source.index === destination.index) {
+            return;
+        }
+        reorderSalesPipeline(source, destination, draggableId);
     };
 
     const handleMove = (dealId: string, columnId: string, direction: 'left' | 'right') => {
@@ -327,6 +328,8 @@ export default function SalesKanbanWrapper() {
                                       draggableId={String(deal.id)}
                                       index={index}
                                       isDragDisabled={false}
+                                      disableInteractiveElementBlocking={false}
+                                      shouldRespectForcePress={false}
                                     >
                                         {(provided) => (
                                             <div
