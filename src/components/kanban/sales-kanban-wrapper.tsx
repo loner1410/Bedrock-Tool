@@ -181,8 +181,8 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, onMove, isF
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">{deal.pocName}</span>
             <Avatar className="w-8 h-8">
-              <AvatarImage src={deal.contact.avatarUrl} alt={deal.pocName} data-ai-hint="person" />
-              <AvatarFallback>{deal.contact.fallback}</AvatarFallback>
+              <AvatarImage src={deal.contact?.avatarUrl ?? ''} alt={deal.pocName} data-ai-hint="person" />
+              <AvatarFallback>{deal.contact?.fallback ?? 'NA'}</AvatarFallback>
             </Avatar>
           </div>
         </div>
@@ -333,6 +333,7 @@ export default function SalesKanbanWrapper() {
                       droppableId={String(column.id)}
                       isDropDisabled={column.id === 'closed-lost'}
                       isCombineEnabled={false}
+                      ignoreContainerClipping={false}
                     >
                         {(provided) => (
                             <KanbanColumn
@@ -347,6 +348,8 @@ export default function SalesKanbanWrapper() {
                                       draggableId={String(deal.id)}
                                       index={index}
                                       isDragDisabled={false}
+                                      disableInteractiveElementBlocking={false}
+                                      shouldRespectForcePress={false}
                                     >
                                         {(provided) => (
                                             <div

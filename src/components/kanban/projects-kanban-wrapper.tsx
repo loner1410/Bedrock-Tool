@@ -329,6 +329,7 @@ export default function ProjectsKanbanWrapper() {
                         droppableId={String(column.id)}
                         isDropDisabled={false}
                         isCombineEnabled={false}
+                        ignoreContainerClipping={false}
                       >
                           {(provided) => (
                               <KanbanColumn
@@ -343,6 +344,8 @@ export default function ProjectsKanbanWrapper() {
                                         draggableId={String(task.id)}
                                         index={index}
                                         isDragDisabled={false}
+                                        disableInteractiveElementBlocking={false}
+                                        shouldRespectForcePress={false}
                                       >
                                           {(provided) => (
                                               <div
