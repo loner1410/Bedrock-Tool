@@ -369,7 +369,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const destPath = `salesPipeline/${String(destination.droppableId)}/deals`;
 
     try {
-        // 1. Read lists outside transaction
         const srcColQuery = query(collection(db, srcPath), orderBy("order"));
         const destColQuery = query(collection(db, destPath), orderBy("order"));
 
@@ -381,11 +380,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         const mapDoc = (d: QueryDocumentSnapshot) => ({ id: d.id, ...(deserializeDates(d.data()) as any) } as Deal);
         let srcDeals = srcSnap.docs.map(mapDoc);
         let destDeals = source.droppableId === destination.droppableId ? srcDeals : (destSnap ? destSnap.docs.map(mapDoc) : []);
-
-        // 2. Manipulate arrays in memory using draggableId
+        
         let fromIdx = srcDeals.findIndex(d => String(d.id) === String(draggableId));
 
-        // Fallback for race condition / duplicate events
         if (fromIdx < 0) {
             const inDest = destDeals.findIndex(d => String(d.id) === String(draggableId));
             if (inDest >= 0) {
@@ -407,7 +404,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         const insertAt = clamp(destination.index, destDeals.length);
         destDeals.splice(insertAt, 0, moved);
         
-        // 3. Write changes in a batch
         const batch = writeBatch(db);
 
         if (source.droppableId === destination.droppableId) {
@@ -425,8 +421,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             });
             
             destDeals.forEach((deal, index) => {
-                const dealRef = doc(db, destPath, String(deal.id));
-                batch.set(dealRef, { ...deal, order: index });
+                const newRef = doc(db, destPath, String(deal.id));
+                const dealData = { ...deal, order: index };
+                delete (dealData as any).id;
+                batch.set(newRef, dealData);
             });
         }
 
@@ -441,7 +439,6 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
     const clientSlug = createClientSlug(deal.companyName);
     
     try {
-        // Read outside transaction
         const closedWonQuery = query(collection(db, 'salesPipeline', 'closed-won', 'deals'));
         const closedWonSnapshot = await getDocs(closedWonQuery);
         const newOrderInWon = closedWonSnapshot.size;
@@ -456,14 +453,17 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
             const destDealRef = doc(db, 'salesPipeline', 'closed-won', 'deals', deal.id);
             const projectRef = doc(collection(db, 'projectPipeline', 'scoping', 'tasks'));
 
-            const dealDocSnapshot = await transaction.get(sourceDealRef);
+            const [dealDocSnapshot, clientDoc] = await Promise.all([
+                transaction.get(sourceDealRef),
+                transaction.get(clientRef)
+            ]);
+            
             if (!dealDocSnapshot.exists()) {
                 throw new Error("Deal does not exist!");
             }
             const dealDataToMove = dealDocSnapshot.data() as Omit<Deal, 'id'>;
 
             let clientCreated = false;
-            const clientDoc = await transaction.get(clientRef);
             if (!clientDoc.exists()) {
                 const newClientData: Omit<Client, 'id'> = {
                     companyName: deal.companyName, industry: deal.industry,
@@ -482,9 +482,9 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
                 dueDate: new Date(new Date().setDate(new Date().getDate() + 30)),
                 assignees: [{ name: 'PM', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'PM' }],
                 subtasks: [
-                    { id: `st1-${deal.id}`, title: 'Define project scope', completed: false },
-                    { id: `st2-${deal.id}`, title: 'Set key milestones', completed: false },
-                    { id: `st3-${deal.id}`, title: 'Establish high-level timeline', completed: false },
+                    { id: crypto.randomUUID(), title: 'Define project scope', completed: false },
+                    { id: crypto.randomUUID(), title: 'Set key milestones', completed: false },
+                    { id: crypto.randomUUID(), title: 'Establish high-level timeline', completed: false },
                 ],
                 comments: 0,
                 attachments: 0,
