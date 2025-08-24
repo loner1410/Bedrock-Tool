@@ -9,24 +9,7 @@ import { DropResult } from 'react-beautiful-dnd';
 import { useToast } from '@/hooks/use-toast';
 
 // Initial Data structure for seeding
-const initialClientsSeed: Omit<Client, 'id'>[] = [
-  {
-    companyName: 'Innovate Inc.',
-    industry: 'Technology',
-    city: 'San Francisco',
-    website: 'innovate.com',
-    companySize: '50-200',
-    mainOfficeAddress: '123 Market St, San Francisco, CA 94103',
-  },
-  {
-    companyName: 'Tech Solutions',
-    industry: 'Software Development',
-    city: 'New York',
-    website: 'techsolutions.dev',
-    companySize: '201-500',
-    mainOfficeAddress: '456 Tech Ave, New York, NY 10001',
-  },
-];
+const initialClientsSeed: Omit<Client, 'id'>[] = [];
 
 const initialSalesPipelineSeed: Omit<SalesPipelineColumn, 'deals'>[] = [
     { id: 'proposal-sent', title: 'Proposal Sent' },
@@ -37,10 +20,7 @@ const initialSalesPipelineSeed: Omit<SalesPipelineColumn, 'deals'>[] = [
     { id: 'closed-lost', title: 'Closed Lost' },
 ];
 
-const initialDealsSeed: Omit<Deal, 'id' | 'order'>[] = [
-    { title: 'Website Redesign', companyName: 'Innovate Inc.', value: 25000, pocName: 'Alice Johnson', industry: 'Technology', city: 'San Francisco', phoneNumber: '123-456-7890', intent: 'New website launch', website: 'innovate.com', companySize: '50-200', mainOfficeAddress: '123 Market St, San Francisco, CA 94103', contact: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' } },
-    { title: 'Mobile App Development', companyName: 'Tech Solutions', value: 45000, pocName: 'Bob Williams', industry: 'Software', city: 'New York', phoneNumber: '234-567-8901', intent: 'Expand mobile presence', website: 'techsolutions.dev', companySize: '201-500', mainOfficeAddress: '456 Tech Ave, New York, NY 10001', contact: { name: 'Bob Williams', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'BW' } },
-];
+const initialDealsSeed: Omit<Deal, 'id' | 'order'>[] = [];
 
 const initialProjectPipelineSeed: Omit<ProjectPipelineColumn, 'tasks'>[] = [
     { id: 'scoping', title: 'Scoping' },
@@ -51,9 +31,7 @@ const initialProjectPipelineSeed: Omit<ProjectPipelineColumn, 'tasks'>[] = [
     { id: 'completed', title: 'Completed' },
 ];
 
-const initialTasksSeed: Omit<Task, 'id'>[] = [
-  { title: 'Update Q3 financial report', assignee: { name: 'Alice Johnson', avatarUrl: 'https://placehold.co/40x40.png', fallback: 'AJ' }, dueDate: new Date('2024-08-15'), priority: 'High', status: 'In Progress' },
-];
+const initialTasksSeed: Omit<Task, 'id'>[] = [];
 
 const deserializeDates = (data: any): any => {
     if (data === null || typeof data !== 'object') {
