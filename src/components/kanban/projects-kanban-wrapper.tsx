@@ -24,7 +24,7 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
-import { MoreHorizontal, PlusCircle, Calendar, MessageCircle, Paperclip, Trash2, ArrowLeft, ArrowRight } from 'lucide-react';
+import { MoreHorizontal, Calendar, MessageCircle, Paperclip, Trash2, ArrowLeft, ArrowRight } from 'lucide-react';
 import { AddTaskDialog } from './add-project-task-dialog';
 
 const taskSchema = z.object({
@@ -295,7 +295,7 @@ export default function ProjectsKanbanWrapper() {
                                 <div className="flex flex-col gap-4 pr-3 h-[calc(100vh-220px)]">
                                     <Card>
                                         <CardHeader className="p-4 pb-2">
-                                            <div className="h-4 bg-muted rounded w-3/4 animate-pulse" />
+                                            <CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle>
                                         </CardHeader>
                                         <CardContent className="p-4 pt-2 space-y-2">
                                             <div className="h-4 bg-muted rounded w-full" />
