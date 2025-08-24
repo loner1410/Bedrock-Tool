@@ -1,11 +1,10 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
-import { PageHeader } from '@/components/page-header';
+import { useState } from 'react';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -26,18 +25,7 @@ import { z } from 'zod';
 import { format } from 'date-fns';
 import { Calendar, MoreHorizontal, PlusCircle, StickyNote, Calendar as CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import dynamic from 'next/dynamic';
-
-const dealSchema = z.object({
-  title: z.string().min(3, { message: "Title must be at least 3 characters." }),
-  companyName: z.string().min(2, { message: "Company must be at least 2 characters." }),
-  value: z.coerce.number().positive({ message: "Value must be a positive number." }),
-  pocName: z.string().min(2, { message: "Contact name must be at least 2 characters." }),
-  industry: z.string().min(2, { message: "Industry must be at least 2 characters." }),
-  city: z.string().min(2, { message: "City must be at least 2 characters." }),
-  phoneNumber: z.string().min(10, { message: "Please enter a valid phone number." }),
-  intent: z.string().optional(),
-});
+import { AddDealDialog } from './add-deal-dialog';
 
 const editDealSchema = z.object({
   meetingDate: z.date().optional(),
@@ -215,185 +203,7 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }:
   );
 }
 
-function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id' | 'order'>) => void }) {
-  const [open, setOpen] = useState(false);
-  const { toast } = useToast();
-  const form = useForm<z.infer<typeof dealSchema>>({
-    resolver: zodResolver(dealSchema),
-    defaultValues: {
-      title: "",
-      companyName: "",
-      value: 0,
-      pocName: "",
-      industry: "",
-      city: "",
-      phoneNumber: "",
-      intent: "",
-    },
-  });
-
-  function onSubmit(values: z.infer<typeof dealSchema>) {
-    const newDealData: Omit<Deal, 'id' | 'order'> = {
-      ...values,
-      intent: values.intent || '',
-      website: `${values.companyName.toLowerCase().replace(/\s/g, '')}.com`,
-      companySize: '10-49',
-      mainOfficeAddress: `${values.city}, USA`,
-      contact: {
-        name: values.pocName,
-        avatarUrl: 'https://placehold.co/40x40.png',
-        fallback: values.pocName.substring(0, 2).toUpperCase(),
-      },
-    };
-    onDealAdd(newDealData);
-    setOpen(false);
-    form.reset();
-    toast({
-      title: "Deal Added",
-      description: `${values.title} has been added to the pipeline.`,
-    })
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <PlusCircle />
-          <span>Add Deal</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-[480px]">
-        <DialogHeader>
-          <DialogTitle>Add New Lead</DialogTitle>
-          <DialogDescription>
-            Enter the details for the new lead.
-          </DialogDescription>
-        </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Deal Title</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g., Website Redesign" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="companyName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Company Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g., Innovate Inc." {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="pocName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>POC Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g., Alice Johnson" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="industry"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Industry</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., Technology" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="city"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., San Francisco" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-            <FormField
-              control={form.control}
-              name="phoneNumber"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Phone Number</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g., 123-456-7890" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-             <FormField
-              control={form.control}
-              name="value"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Value ($)</FormLabel>
-                  <FormControl>
-                    <Input type="number" placeholder="e.g., 25000" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="intent"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Intent</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder="Describe the client's needs or goals..." {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <DialogFooter>
-              <Button type="submit">Add Deal</Button>
-            </DialogFooter>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-
-const DynamicKanbanBoard = dynamic(
-    () => import('@/components/kanban/kanban-board').then(mod => mod.KanbanBoard),
-    { ssr: false }
-);
-
-export default function SalesKanbanWrapper({ loadingSkeleton }: { loadingSkeleton: React.ReactNode }) {
+export default function SalesKanbanWrapper() {
     const { salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, handleDealWon } = useAppContext();
 
     const onDragEnd = (result: DropResult) => {
@@ -415,49 +225,41 @@ export default function SalesKanbanWrapper({ loadingSkeleton }: { loadingSkeleto
           reorderSalesPipeline(source, destination, draggableId);
         }
     };
-    const [isClient, setIsClient] = useState(false)
- 
-    useEffect(() => {
-      setIsClient(true)
-    }, [])
 
     return (
         <>
-            <PageHeader title="Sales Pipeline">
+            <div className="flex justify-end mb-4">
                 <AddDealDialog onDealAdd={addDeal} />
-            </PageHeader>
-            {isClient ?
-                <DynamicKanbanBoard onDragEnd={onDragEnd}>
-                    {salesPipeline.map((column) => (
-                        <Droppable key={column.id} droppableId={column.id}>
-                            {(provided) => (
-                                <KanbanColumn
-                                    ref={provided.innerRef}
-                                    {...provided.droppableProps}
-                                    title={column.title}
-                                    count={column.deals.length}
-                                >
-                                    {column.deals.map((deal, index) => (
-                                        <Draggable key={deal.id} draggableId={deal.id} index={index}>
-                                            {(provided) => (
-                                                <div
-                                                    ref={provided.innerRef}
-                                                    {...provided.draggableProps}
-                                                    {...provided.dragHandleProps}
-                                                >
-                                                    <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={updateDeal} onDealDelete={deleteDeal} />
-                                                </div>
-                                            )}
-                                        </Draggable>
-                                    ))}
-                                    {provided.placeholder}
-                                </KanbanColumn>
-                            )}
-                        </Droppable>
-                    ))}
-                </DynamicKanbanBoard> : loadingSkeleton
-            }
+            </div>
+            <KanbanBoard onDragEnd={onDragEnd}>
+                {salesPipeline.map((column) => (
+                    <Droppable key={column.id} droppableId={column.id}>
+                        {(provided) => (
+                            <KanbanColumn
+                                ref={provided.innerRef}
+                                {...provided.droppableProps}
+                                title={column.title}
+                                count={column.deals.length}
+                            >
+                                {column.deals.map((deal, index) => (
+                                    <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                                        {(provided) => (
+                                            <div
+                                                ref={provided.innerRef}
+                                                {...provided.draggableProps}
+                                                {...provided.dragHandleProps}
+                                            >
+                                                <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={updateDeal} onDealDelete={deleteDeal} />
+                                            </div>
+                                        )}
+                                    </Draggable>
+                                ))}
+                                {provided.placeholder}
+                            </KanbanColumn>
+                        )}
+                    </Droppable>
+                ))}
+            </KanbanBoard>
         </>
     );
 }
-

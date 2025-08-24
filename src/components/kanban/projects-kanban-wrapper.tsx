@@ -1,8 +1,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
-import { PageHeader } from '@/components/page-header';
+import { useState } from 'react';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,7 +25,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
 import { MoreHorizontal, PlusCircle, Calendar, MessageCircle, Paperclip, Trash2 } from 'lucide-react';
-import dynamic from 'next/dynamic';
+import { AddTaskDialog } from './add-project-task-dialog';
 
 const taskSchema = z.object({
   title: z.string().min(3, { message: "Title must be at least 3 characters." }),
@@ -228,83 +227,8 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
     );
   }
 
-function AddTaskDialog({ onTaskAdd }: { onTaskAdd: (task: Omit<ProjectTask, 'id' | 'order' | 'clientId'>) => void }) {
-    const [open, setOpen] = useState(false);
-    const { toast } = useToast();
-    const form = useForm<z.infer<typeof taskSchema>>({
-      resolver: zodResolver(taskSchema),
-      defaultValues: {
-        title: "",
-        subtasks: [],
-      },
-    });
-  
-    function onSubmit(values: z.infer<typeof taskSchema>) {
-      const newTaskData: Omit<ProjectTask, 'id' | 'order'| 'clientId'> = {
-        title: values.title,
-        dueDate: new Date(),
-        assignees: [],
-        subtasks: values.subtasks,
-        comments: 0,
-        attachments: 0,
-      };
-      onTaskAdd(newTaskData);
-      setOpen(false);
-      form.reset();
-      toast({
-        title: "Task Added",
-        description: `${values.title} has been added to the backlog.`,
-      })
-    }
-  
-    return (
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <Button>
-            <PlusCircle />
-            <span>New Task</span>
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Add New Task</DialogTitle>
-            <DialogDescription>
-              Enter the details for the new task.
-            </DialogDescription>
-          </DialogHeader>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="title"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Task Title</FormLabel>
-                    <FormControl>
-                      <Textarea placeholder="e.g., Design new dashboard layout" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <DialogFooter>
-                <Button type="submit">Add Task</Button>
-              </DialogFooter>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
-    )
-  }
-
-const DynamicKanbanBoard = dynamic(
-    () => import('@/components/kanban/kanban-board').then(mod => mod.KanbanBoard),
-    { ssr: false }
-);
-
-export default function ProjectsKanbanWrapper({ loadingSkeleton }: { loadingSkeleton: React.ReactNode }) {
+export default function ProjectsKanbanWrapper() {
     const { projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline } = useAppContext();
-    const { toast } = useToast();
 
     const onDragEnd = (result: DropResult) => {
         const { source, destination, draggableId } = result;
@@ -326,50 +250,41 @@ export default function ProjectsKanbanWrapper({ loadingSkeleton }: { loadingSkel
           updateProjectTask(taskId, columnId, { subtasks: newSubtasks });
         }
     };
-
-    const [isClient, setIsClient] = useState(false)
- 
-    useEffect(() => {
-      setIsClient(true)
-    }, [])
     
     return (
         <>
-            <PageHeader title="Projects">
-                <AddTaskDialog onTaskAdd={addProject} />
-            </PageHeader>
-            {isClient ?
-                <DynamicKanbanBoard onDragEnd={onDragEnd}>
-                    {projectPipeline.map((column) => (
-                        <Droppable key={column.id} droppableId={column.id}>
-                            {(provided) => (
-                                <KanbanColumn
-                                    ref={provided.innerRef}
-                                    {...provided.droppableProps}
-                                    title={column.title}
-                                    count={column.tasks.length}
-                                >
-                                    {column.tasks.map((task, index) => (
-                                        <Draggable key={task.id} draggableId={task.id} index={index}>
-                                            {(provided) => (
-                                                <div
-                                                    ref={provided.innerRef}
-                                                    {...provided.draggableProps}
-                                                    {...provided.dragHandleProps}
-                                                >
-                                                    <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={updateProjectTask} onTaskDelete={deleteProjectTask} />
-                                                </div>
-                                            )}
-                                        </Draggable>
-                                    ))}
-                                    {provided.placeholder}
-                                </KanbanColumn>
-                            )}
-                        </Droppable>
-                    ))}
-                </DynamicKanbanBoard> : loadingSkeleton
-            }
+            <div className="flex justify-end mb-4">
+              <AddTaskDialog onTaskAdd={addProject} />
+            </div>
+            <KanbanBoard onDragEnd={onDragEnd}>
+                {projectPipeline.map((column) => (
+                    <Droppable key={column.id} droppableId={column.id}>
+                        {(provided) => (
+                            <KanbanColumn
+                                ref={provided.innerRef}
+                                {...provided.droppableProps}
+                                title={column.title}
+                                count={column.tasks.length}
+                            >
+                                {column.tasks.map((task, index) => (
+                                    <Draggable key={task.id} draggableId={task.id} index={index}>
+                                        {(provided) => (
+                                            <div
+                                                ref={provided.innerRef}
+                                                {...provided.draggableProps}
+                                                {...provided.dragHandleProps}
+                                            >
+                                                <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={updateProjectTask} onTaskDelete={deleteProjectTask} />
+                                            </div>
+                                        )}
+                                    </Draggable>
+                                ))}
+                                {provided.placeholder}
+                            </KanbanColumn>
+                        )}
+                    </Droppable>
+                ))}
+            </KanbanBoard>
         </>
     );
 }
-
