@@ -1,16 +1,16 @@
 import * as React from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/utils';
 
-type KanbanColumnProps = {
+type KanbanColumnProps = React.PropsWithChildren<{
   title: string;
   count: number;
-  children: React.ReactNode;
-};
+}>;
 
-const KanbanColumn = React.forwardRef<HTMLDivElement, KanbanColumnProps>(
-  ({ title, count, children, ...props }, ref) => {
+const KanbanColumn = React.forwardRef<HTMLDivElement, KanbanColumnProps & React.HTMLAttributes<HTMLDivElement>>(
+  ({ title, count, children, className, ...props }, ref) => {
     return (
-      <div ref={ref} className="flex flex-col w-80 shrink-0" {...props}>
+      <div ref={ref} className={cn("flex flex-col w-80 shrink-0", className)} {...props}>
         <div className="flex items-center justify-between p-2 mb-2">
           <div className="flex items-center gap-2">
             <h2 className="font-semibold">{title}</h2>
