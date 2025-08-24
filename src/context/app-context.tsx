@@ -548,29 +548,34 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
             transaction.update(taskRef, { order: index });
           });
         } else {
+          // READS
           const sourceTaskRef = doc(db, 'projectPipeline', source.droppableId, 'tasks', draggableId);
           const sourceDoc = await transaction.get(sourceTaskRef);
-          if (!sourceDoc.exists()) {
-            throw new Error("Source task does not exist!");
-          }
+          if (!sourceDoc.exists()) throw new Error("Source task does not exist!");
           const movedTask = sourceDoc.data() as ProjectTask;
-          transaction.delete(sourceTaskRef);
   
           const destColRef = collection(db, 'projectPipeline', destination.droppableId, 'tasks');
           const destQuery = query(destColRef, orderBy('order'));
           const destSnapshot = await transaction.get(destQuery);
           const destTasks = destSnapshot.docs.map(doc => doc.data() as ProjectTask);
-          destTasks.splice(destination.index, 0, movedTask);
   
-          destTasks.forEach((task, index) => {
-            const taskRef = doc(db, 'projectPipeline', destination.droppableId, 'tasks', task.id);
-            transaction.set(taskRef, { ...task, order: index });
+          const sourceColRef = collection(db, 'projectPipeline', source.droppableId, 'tasks');
+          const sourceQuery = query(sourceColRef, orderBy('order'));
+          const sourceSnapshot = await transaction.get(sourceQuery);
+          const sourceTasks = sourceSnapshot.docs.map(doc => doc.data() as ProjectTask);
+
+          // WRITES
+          transaction.delete(sourceTaskRef);
+          
+          const newDestTasks = [...destTasks];
+          newDestTasks.splice(destination.index, 0, movedTask);
+          newDestTasks.forEach((task, index) => {
+              const taskRef = doc(db, 'projectPipeline', destination.droppableId, 'tasks', task.id);
+              transaction.set(taskRef, { ...task, order: index });
           });
   
-          const sourceColQuery = query(collection(db, 'projectPipeline', source.droppableId, 'tasks'), orderBy('order'));
-          const sourceColSnapshot = await transaction.get(sourceColQuery);
-          const sourceTasks = sourceColSnapshot.docs.map(doc => doc.data() as ProjectTask);
-          sourceTasks.forEach((task, index) => {
+          const newSourceTasks = sourceTasks.filter(t => t.id !== draggableId);
+          newSourceTasks.forEach((task, index) => {
             const taskRef = doc(db, 'projectPipeline', source.droppableId, 'tasks', task.id);
             transaction.update(taskRef, { order: index });
           });
