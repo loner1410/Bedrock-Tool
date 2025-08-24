@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -115,7 +115,7 @@ function EditTaskDialog({ task, columnId, onTaskUpdate, children }: { task: Proj
                   variant="outline"
                   size="sm"
                   className="mt-2"
-                  onClick={() => append({ id: `st${Math.random().toString(36).substr(2, 9)}`, title: '', completed: false })}
+                  onClick={() => append({ id: crypto.randomUUID(), title: '', completed: false })}
                 >
                   Add Subtask
                 </Button>
@@ -205,7 +205,7 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
               <div className="flex items-center gap-1">
                   <Calendar className="w-4 h-4" />
-                  <span>{format(task.dueDate, 'MMM d')}</span>
+                  <span>{task.dueDate ? format(task.dueDate, 'MMM d') : ''}</span>
               </div>
               <div className="flex items-center gap-1">
                   <MessageCircle className="w-4 h-4" />
@@ -240,19 +240,41 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
 export default function ProjectsKanbanWrapper() {
     const { projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline } = useAppContext();
     const [isClient, setIsClient] = useState(false);
+    const lastSigRef = useRef<string>("");
 
     useEffect(() => {
         setIsClient(true);
     }, []);
 
+    const sigOf = (r: DropResult) => `${r.draggableId}|${r.source.droppableId}:${r.source.index}->${r.destination?.droppableId}:${r.destination?.index}`;
+
+    const findColumnIdByTask = (taskId: string) => {
+        for (const c of projectPipeline) {
+            if (c.tasks?.some(t => String(t.id) === String(taskId))) return c.id;
+        }
+        return null;
+    };
+
     const onDragEnd = (result: DropResult) => {
         const { source, destination, draggableId } = result;
     
-        if (!destination || (source.droppableId === destination.droppableId && source.index === destination.index)) {
+        if (!destination) return;
+
+        const sig = sigOf(result);
+        if (sig === lastSigRef.current) return;
+        lastSigRef.current = sig;
+
+        const trueSourceId = findColumnIdByTask(draggableId) ?? source.droppableId;
+    
+        if (trueSourceId === destination.droppableId && source.index === destination.index) {
           return;
         }
     
-        reorderProjectPipeline(source, destination, draggableId);
+        reorderProjectPipeline(
+            { droppableId: trueSourceId, index: source.index }, 
+            destination, 
+            draggableId
+        );
     };
 
     const handleMove = (taskId: string, columnId: string, direction: 'left' | 'right') => {
@@ -333,8 +355,8 @@ export default function ProjectsKanbanWrapper() {
                       >
                           {(provided) => (
                               <KanbanColumn
-                                  ref={provided.innerRef}
-                                  {...provided.droppableProps}
+                                  listRef={provided.innerRef}
+                                  listProps={provided.droppableProps}
                                   title={column.title}
                                   count={column.tasks.length}
                               >
@@ -347,11 +369,11 @@ export default function ProjectsKanbanWrapper() {
                                         disableInteractiveElementBlocking={false}
                                         shouldRespectForcePress={false}
                                       >
-                                          {(provided) => (
+                                          {(prov) => (
                                               <div
-                                                  ref={provided.innerRef}
-                                                  {...provided.draggableProps}
-                                                  {...provided.dragHandleProps}
+                                                  ref={prov.innerRef}
+                                                  {...prov.draggableProps}
+                                                  {...prov.dragHandleProps}
                                               >
                                                   <ProjectTaskCard 
                                                     task={task} 

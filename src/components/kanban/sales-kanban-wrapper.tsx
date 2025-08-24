@@ -181,7 +181,7 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, onMove, isF
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">{deal.pocName}</span>
             <Avatar className="w-8 h-8">
-              <AvatarImage src={deal.contact?.avatarUrl ?? ''} alt={deal.pocName} data-ai-hint="person" />
+              <AvatarImage src={deal.contact?.avatarUrl ?? ''} alt={deal.pocName ?? ''} data-ai-hint="person" />
               <AvatarFallback>{deal.contact?.fallback ?? 'NA'}</AvatarFallback>
             </Avatar>
           </div>
@@ -337,8 +337,8 @@ export default function SalesKanbanWrapper() {
                     >
                         {(provided) => (
                             <KanbanColumn
-                                ref={provided.innerRef}
-                                {...provided.droppableProps}
+                                listRef={provided.innerRef}
+                                listProps={provided.droppableProps}
                                 title={column.title}
                                 count={column.deals.length}
                             >
@@ -351,11 +351,11 @@ export default function SalesKanbanWrapper() {
                                       disableInteractiveElementBlocking={false}
                                       shouldRespectForcePress={false}
                                     >
-                                        {(provided) => (
+                                        {(prov) => (
                                             <div
-                                                ref={provided.innerRef}
-                                                {...provided.draggableProps}
-                                                {...provided.dragHandleProps}
+                                                ref={prov.innerRef}
+                                                {...prov.draggableProps}
+                                                {...prov.dragHandleProps}
                                             >
                                                 <SalesDealCard 
                                                     deal={deal} 

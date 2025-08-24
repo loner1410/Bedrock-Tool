@@ -5,12 +5,14 @@ import { cn } from '@/lib/utils';
 type KanbanColumnProps = React.PropsWithChildren<{
   title: string;
   count: number;
+  listProps?: React.HTMLAttributes<HTMLDivElement>;
+  listRef?: React.Ref<HTMLDivElement>;
 }>;
 
 const KanbanColumn = React.forwardRef<
   HTMLDivElement,
   KanbanColumnProps & React.HTMLAttributes<HTMLDivElement>
->(({ title, count, children, className, ...props }, ref) => {
+>(({ title, count, children, className, listProps, listRef, ...props }, ref) => {
   return (
     <div ref={ref} className={cn("flex flex-col w-80 shrink-0", className)} {...props}>
       <div className="flex items-center justify-between p-2 mb-2">
@@ -22,7 +24,11 @@ const KanbanColumn = React.forwardRef<
         </div>
       </div>
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-4 pr-3 h-[calc(100vh-220px)]">
+        <div 
+          ref={listRef}
+          {...listProps}
+          className="flex flex-col gap-4 pr-3 h-[calc(100vh-220px)] min-h-8"
+        >
           {children}
         </div>
       </ScrollArea>
