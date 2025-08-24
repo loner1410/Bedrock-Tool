@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -218,30 +218,54 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, onMove, isF
 export default function SalesKanbanWrapper() {
     const { salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, handleDealWon } = useAppContext();
     const [isClient, setIsClient] = useState(false);
+    const lastSigRef = useRef<string>("");
 
     useEffect(() => {
         setIsClient(true);
     }, []);
 
+    const sigOf = (r: DropResult) =>
+      `${r.draggableId}|${r.source.droppableId}:${r.source.index}->${r.destination?.droppableId}:${r.destination?.index}`;
+
+    const findColumnIdByDeal = (dealId: string) => {
+      for (const c of salesPipeline) {
+        if (c.deals?.some(d => String(d.id) === String(dealId))) return c.id;
+      }
+      return null;
+    };
+
     const onDragEnd = (result: DropResult) => {
         const { source, destination, draggableId } = result;
-      
         if (!destination) return;
-      
-        if (destination.droppableId === 'closed-won' && source.droppableId !== 'closed-won') {
-          const sourceColumn = salesPipeline.find(c => c.id === source.droppableId);
-          const dealToMove = sourceColumn?.deals.find(d => d.id === draggableId);
-          
-          if (dealToMove) {
-            handleDealWon(dealToMove, source.droppableId);
-          }
-          return; // IMPORTANT: Prevent fall-through to reorder logic
+
+        // de-dupe in React dev/StrictMode
+        const sig = sigOf(result);
+        if (sig === lastSigRef.current) return;
+        lastSigRef.current = sig;
+
+        // resolve true source from current state (don’t trust source.droppableId blindly)
+        const trueSourceId = findColumnIdByDeal(draggableId) ?? source.droppableId;
+
+        // closed-won is exclusive
+        if (destination.droppableId === "closed-won" && trueSourceId !== "closed-won") {
+          const srcCol = salesPipeline.find(c => c.id === trueSourceId);
+          const deal = srcCol?.deals.find(d => String(d.id) === String(draggableId));
+          if (!deal) return; // nothing to do
+          handleDealWon(deal, trueSourceId);
+          return;
         }
 
-        if (source.droppableId === destination.droppableId && source.index === destination.index) {
-            return;
-        }
-        reorderSalesPipeline(source, destination, draggableId);
+        if (trueSourceId === destination.droppableId && source.index === destination.index) return;
+
+        // clamp dest index to current list length
+        const destLen = salesPipeline.find(c => c.id === destination.droppableId)?.deals.length ?? 0;
+        const safeDestIndex = Math.max(0, Math.min(destination.index, destLen));
+
+        reorderSalesPipeline(
+          { droppableId: trueSourceId, index: source.index },
+          { droppableId: destination.droppableId, index: safeDestIndex },
+          draggableId
+        );
     };
 
     const handleMove = (dealId: string, columnId: string, direction: 'left' | 'right') => {
