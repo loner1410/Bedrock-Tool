@@ -306,7 +306,7 @@ export default function SalesKanbanWrapper() {
             
             <KanbanBoard onDragEnd={onDragEnd}>
                 {salesPipeline.map((column, colIndex) => (
-                    <Droppable key={column.id} droppableId={String(column.id)}>
+                    <Droppable key={column.id} droppableId={String(column.id)} isDropDisabled={column.id === 'closed-lost'}>
                         {(provided) => (
                             <KanbanColumn
                                 ref={provided.innerRef}

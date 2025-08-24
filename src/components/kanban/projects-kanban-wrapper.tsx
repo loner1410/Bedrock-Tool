@@ -322,7 +322,7 @@ export default function ProjectsKanbanWrapper() {
             
               <KanbanBoard onDragEnd={onDragEnd}>
                   {projectPipeline.map((column, colIndex) => (
-                      <Droppable key={column.id} droppableId={String(column.id)}>
+                      <Droppable key={column.id} droppableId={String(column.id)} isDropDisabled={false}>
                           {(provided) => (
                               <KanbanColumn
                                   ref={provided.innerRef}
