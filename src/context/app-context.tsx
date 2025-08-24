@@ -440,12 +440,11 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
     const clientSlug = createClientSlug(deal.companyName);
 
     try {
-        const closedWonQuery = query(collection(db, 'salesPipeline', 'closed-won', 'deals'));
-        const closedWonSnapshot = await getDocs(closedWonQuery);
+        const [closedWonSnapshot, scopingTasksSnapshot] = await Promise.all([
+            getDocs(query(collection(db, 'salesPipeline', 'closed-won', 'deals'))),
+            getDocs(query(collection(db, 'projectPipeline', 'scoping', 'tasks')))
+        ]);
         const newOrderInWon = closedWonSnapshot.size;
-
-        const scopingTasksQuery = query(collection(db, 'projectPipeline', 'scoping', 'tasks'));
-        const scopingTasksSnapshot = await getDocs(scopingTasksQuery);
         const newOrderInScoping = scopingTasksSnapshot.size;
 
         await runTransaction(db, async (transaction) => {
@@ -454,7 +453,6 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
             const destDealRef = doc(db, 'salesPipeline', 'closed-won', 'deals', deal.id);
             const projectRef = doc(collection(db, 'projectPipeline', 'scoping', 'tasks'));
 
-            // --- READ PHASE ---
             const [dealDocSnapshot, clientDoc] = await Promise.all([
                 transaction.get(sourceDealRef),
                 transaction.get(clientRef)
@@ -463,9 +461,8 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
             if (!dealDocSnapshot.exists()) {
                 throw new Error("Deal does not exist!");
             }
-            const dealDataToMove = dealDocSnapshot.data() as Omit<Deal, 'id'>;
+            const { id, ...dealWithoutId } = deal;
 
-            // --- WRITE PHASE ---
             let clientCreated = false;
             if (!clientDoc.exists()) {
                 const newClientData: Omit<Client, 'id'> = {
@@ -477,7 +474,7 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
                 clientCreated = true;
             }
             
-            transaction.set(destDealRef, {...dealDataToMove, id: deal.id, order: newOrderInWon});
+            transaction.set(destDealRef, {...dealWithoutId, order: newOrderInWon});
             transaction.delete(sourceDealRef);
             
             const taskData: Omit<ProjectTask, 'id' | 'order' | 'clientId'> = {
