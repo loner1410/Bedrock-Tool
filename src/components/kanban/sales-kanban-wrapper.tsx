@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { KanbanColumn } from '@/components/kanban/kanban-column';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,6 +31,15 @@ const editDealSchema = z.object({
   meetingDate: z.date().optional(),
   meetingNotes: z.string().optional(),
 });
+
+const initialSalesPipeline = [
+    { id: 'proposal-sent', title: 'Proposal Sent' },
+    { id: 'meet-scheduled', title: 'Meet Scheduled' },
+    { id: 'proposal-development', title: 'Proposal Development' },
+    { id: 'negotiation', title: 'Negotiation' },
+    { id: 'closed-won', title: 'Closed Won' },
+    { id: 'closed-lost', title: 'Closed Lost' },
+];
 
 function EditDealDialog({ deal, columnId, onDealUpdate, children }: { deal: Deal, columnId: string, onDealUpdate: (dealId: string, columnId: string, updatedData: Partial<Deal>) => void, children: React.ReactNode }) {
     const [open, setOpen] = useState(false);
@@ -205,6 +214,11 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, ...props }:
 
 export default function SalesKanbanWrapper() {
     const { salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, handleDealWon } = useAppContext();
+    const [isClient, setIsClient] = useState(false);
+
+    useEffect(() => {
+        setIsClient(true);
+    }, []);
 
     const onDragEnd = (result: DropResult) => {
         const { source, destination, draggableId } = result;
@@ -231,35 +245,45 @@ export default function SalesKanbanWrapper() {
             <div className="flex justify-end mb-4">
                 <AddDealDialog onDealAdd={addDeal} />
             </div>
-            <KanbanBoard onDragEnd={onDragEnd}>
-                {salesPipeline.map((column) => (
-                    <Droppable key={column.id} droppableId={column.id}>
-                        {(provided) => (
-                            <KanbanColumn
-                                ref={provided.innerRef}
-                                {...provided.droppableProps}
-                                title={column.title}
-                                count={column.deals.length}
-                            >
-                                {column.deals.map((deal, index) => (
-                                    <Draggable key={deal.id} draggableId={deal.id} index={index}>
-                                        {(provided) => (
-                                            <div
-                                                ref={provided.innerRef}
-                                                {...provided.draggableProps}
-                                                {...provided.dragHandleProps}
-                                            >
-                                                <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={updateDeal} onDealDelete={deleteDeal} />
-                                            </div>
-                                        )}
-                                    </Draggable>
-                                ))}
-                                {provided.placeholder}
-                            </KanbanColumn>
-                        )}
-                    </Droppable>
-                ))}
-            </KanbanBoard>
+            {isClient ? (
+                <KanbanBoard onDragEnd={onDragEnd}>
+                    {salesPipeline.map((column) => (
+                        <Droppable key={column.id} droppableId={column.id}>
+                            {(provided) => (
+                                <KanbanColumn
+                                    ref={provided.innerRef}
+                                    {...provided.droppableProps}
+                                    title={column.title}
+                                    count={column.deals.length}
+                                >
+                                    {column.deals.map((deal, index) => (
+                                        <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                                            {(provided) => (
+                                                <div
+                                                    ref={provided.innerRef}
+                                                    {...provided.draggableProps}
+                                                    {...provided.dragHandleProps}
+                                                >
+                                                    <SalesDealCard deal={deal} columnId={column.id} onDealUpdate={updateDeal} onDealDelete={deleteDeal} />
+                                                </div>
+                                            )}
+                                        </Draggable>
+                                    ))}
+                                    {provided.placeholder}
+                                </KanbanColumn>
+                            )}
+                        </Droppable>
+                    ))}
+                </KanbanBoard>
+            ) : (
+                <div className="flex gap-4 pb-4">
+                    {initialSalesPipeline.map((column) => (
+                        <KanbanColumn key={column.id} title={column.title} count={0}>
+                            <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
+                        </KanbanColumn>
+                    ))}
+                </div>
+            )}
         </>
     );
 }
