@@ -7,20 +7,24 @@ type SDProps = Omit<DroppableProps, 'isDropDisabled' | 'isCombineEnabled' | 'ign
   isDropDisabled?: unknown;
   isCombineEnabled?: unknown;
   ignoreContainerClipping?: unknown;
+  children: DroppableProps["children"];
 };
 
-export function SafeDroppable(props: SDProps) {
-  const {
-    isDropDisabled, isCombineEnabled, ignoreContainerClipping,
+export function SafeDroppable({
+    isDropDisabled,
+    isCombineEnabled,
+    ignoreContainerClipping,
+    children,
     ...rest
-  } = props as any;
-
+  }: SDProps) {
   return (
     <Droppable
-      {...rest}
+      {...(rest as DroppableProps)}
       isDropDisabled={safeBool(isDropDisabled, false)}
       isCombineEnabled={safeBool(isCombineEnabled, false)}
       ignoreContainerClipping={safeBool(ignoreContainerClipping, false)}
-    />
+    >
+      {children}
+    </Droppable>
   );
 }

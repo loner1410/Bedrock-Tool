@@ -238,26 +238,21 @@ export default function SalesKanbanWrapper() {
         const { source, destination, draggableId } = result;
         if (!destination) return;
 
-        // de-dupe in React dev/StrictMode
         const sig = sigOf(result);
         if (sig === lastSigRef.current) return;
         lastSigRef.current = sig;
 
-        // resolve true source from current state (don’t trust source.droppableId blindly)
         const trueSourceId = findColumnIdByDeal(draggableId) ?? source.droppableId;
-
-        // closed-won is exclusive
+        
         if (destination.droppableId === "closed-won" && trueSourceId !== "closed-won") {
           const srcCol = salesPipeline.find(c => c.id === trueSourceId);
           const deal = srcCol?.deals.find(d => String(d.id) === String(draggableId));
-          if (!deal) return; // nothing to do
-          handleDealWon(deal, trueSourceId);
+          if (deal) handleDealWon(deal, trueSourceId);
           return;
         }
 
         if (trueSourceId === destination.droppableId && source.index === destination.index) return;
-
-        // clamp dest index to current list length
+        
         const destLen = salesPipeline.find(c => c.id === destination.droppableId)?.deals.length ?? 0;
         const safeDestIndex = Math.max(0, Math.min(destination.index, destLen));
 
@@ -352,8 +347,6 @@ export default function SalesKanbanWrapper() {
                                       draggableId={String(deal.id)}
                                       index={index}
                                       isDragDisabled={false}
-                                      disableInteractiveElementBlocking={false}
-                                      shouldRespectForcePress={false}
                                     >
                                         {(provided) => (
                                             <div
