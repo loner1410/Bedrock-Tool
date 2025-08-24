@@ -322,7 +322,12 @@ export default function ProjectsKanbanWrapper() {
             
               <KanbanBoard onDragEnd={onDragEnd}>
                   {projectPipeline.map((column, colIndex) => (
-                      <Droppable key={column.id} droppableId={String(column.id)} isDropDisabled={false}>
+                      <Droppable
+                        key={String(column.id)}
+                        droppableId={String(column.id)}
+                        isDropDisabled={false}
+                        isCombineEnabled={false}
+                      >
                           {(provided) => (
                               <KanbanColumn
                                   ref={provided.innerRef}
@@ -331,7 +336,12 @@ export default function ProjectsKanbanWrapper() {
                                   count={column.tasks.length}
                               >
                                   {column.tasks.map((task, index) => (
-                                      <Draggable key={task.id} draggableId={task.id} index={index}>
+                                      <Draggable
+                                        key={task.id}
+                                        draggableId={String(task.id)}
+                                        index={index}
+                                        isDragDisabled={false}
+                                      >
                                           {(provided) => (
                                               <div
                                                   ref={provided.innerRef}

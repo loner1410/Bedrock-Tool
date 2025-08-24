@@ -306,7 +306,12 @@ export default function SalesKanbanWrapper() {
             
             <KanbanBoard onDragEnd={onDragEnd}>
                 {salesPipeline.map((column, colIndex) => (
-                    <Droppable key={column.id} droppableId={String(column.id)} isDropDisabled={column.id === 'closed-lost'}>
+                    <Droppable
+                      key={String(column.id)}
+                      droppableId={String(column.id)}
+                      isDropDisabled={column.id === 'closed-lost'}
+                      isCombineEnabled={false}
+                    >
                         {(provided) => (
                             <KanbanColumn
                                 ref={provided.innerRef}
@@ -315,7 +320,12 @@ export default function SalesKanbanWrapper() {
                                 count={column.deals.length}
                             >
                                 {column.deals.map((deal, index) => (
-                                    <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                                    <Draggable
+                                      key={deal.id}
+                                      draggableId={String(deal.id)}
+                                      index={index}
+                                      isDragDisabled={false}
+                                    >
                                         {(provided) => (
                                             <div
                                                 ref={provided.innerRef}
