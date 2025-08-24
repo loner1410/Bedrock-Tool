@@ -36,15 +36,6 @@ const taskSchema = z.object({
   })),
 });
 
-const initialProjectPipeline = [
-    { id: 'scoping', title: 'Scoping' },
-    { id: 'planning', title: 'Planning' },
-    { id: 'executing', title: 'Executing' },
-    { id: 'pending-qc', title: 'Pending QC' },
-    { id: 'closing', title: 'Closing' },
-    { id: 'completed', title: 'Completed' },
-];
-
 function EditTaskDialog({ task, columnId, onTaskUpdate, children }: { task: ProjectTask, columnId: string, onTaskUpdate: (taskId: string, columnId: string, updatedData: Partial<ProjectTask>) => void, children: React.ReactNode }) {
     const [open, setOpen] = useState(false);
     const { toast } = useToast();
@@ -236,6 +227,15 @@ function ProjectTaskCard({ task, columnId, onSubtaskToggle, onTaskUpdate, onTask
     );
   }
 
+const initialProjectPipeline = [
+    { id: 'scoping', title: 'Scoping', tasks: [] },
+    { id: 'planning', title: 'Planning', tasks: [] },
+    { id: 'executing', title: 'Executing', tasks: [] },
+    { id: 'pending-qc', title: 'Pending QC', tasks: [] },
+    { id: 'closing', title: 'Closing', tasks: [] },
+    { id: 'completed', title: 'Completed', tasks: [] },
+];
+
 export default function ProjectsKanbanWrapper() {
     const { projectPipeline, addProject, updateProjectTask, deleteProjectTask, reorderProjectPipeline } = useAppContext();
     const [isClient, setIsClient] = useState(false);
@@ -264,58 +264,51 @@ export default function ProjectsKanbanWrapper() {
           updateProjectTask(taskId, columnId, { subtasks: newSubtasks });
         }
     };
-
-    if (!isClient) {
-        return (
-          <>
-            <div className="flex justify-end mb-4">
-                <Button disabled><PlusCircle /><span>New Task</span></Button>
-            </div>
-            <div className="flex gap-4 pb-4">
-                {initialProjectPipeline.map((column) => (
-                   <KanbanColumn key={column.id} title={column.title} count={0} >
-                    <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
-                  </KanbanColumn>
-                ))}
-            </div>
-          </>
-        );
-    }
     
     return (
         <>
             <div className="flex justify-end mb-4">
               <AddTaskDialog onTaskAdd={addProject} />
             </div>
-            <KanbanBoard onDragEnd={onDragEnd}>
-                {projectPipeline.map((column) => (
-                    <Droppable key={column.id} droppableId={column.id}>
-                        {(provided) => (
-                            <KanbanColumn
-                                ref={provided.innerRef}
-                                {...provided.droppableProps}
-                                title={column.title}
-                                count={column.tasks.length}
-                            >
-                                {column.tasks.map((task, index) => (
-                                    <Draggable key={task.id} draggableId={task.id} index={index}>
-                                        {(provided) => (
-                                            <div
-                                                ref={provided.innerRef}
-                                                {...provided.draggableProps}
-                                                {...provided.dragHandleProps}
-                                            >
-                                                <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={updateProjectTask} onTaskDelete={deleteProjectTask} />
-                                            </div>
-                                        )}
-                                    </Draggable>
-                                ))}
-                                {provided.placeholder}
-                            </KanbanColumn>
-                        )}
-                    </Droppable>
-                ))}
-            </KanbanBoard>
+            {isClient ? (
+              <KanbanBoard onDragEnd={onDragEnd}>
+                  {projectPipeline.map((column) => (
+                      <Droppable key={column.id} droppableId={column.id}>
+                          {(provided) => (
+                              <KanbanColumn
+                                  ref={provided.innerRef}
+                                  {...provided.droppableProps}
+                                  title={column.title}
+                                  count={column.tasks.length}
+                              >
+                                  {column.tasks.map((task, index) => (
+                                      <Draggable key={task.id} draggableId={task.id} index={index}>
+                                          {(provided) => (
+                                              <div
+                                                  ref={provided.innerRef}
+                                                  {...provided.draggableProps}
+                                                  {...provided.dragHandleProps}
+                                              >
+                                                  <ProjectTaskCard task={task} columnId={column.id} onSubtaskToggle={handleSubtaskToggle} onTaskUpdate={updateProjectTask} onTaskDelete={deleteProjectTask} />
+                                              </div>
+                                          )}
+                                      </Draggable>
+                                  ))}
+                                  {provided.placeholder}
+                              </KanbanColumn>
+                          )}
+                      </Droppable>
+                  ))}
+              </KanbanBoard>
+            ) : (
+                <div className="flex gap-4 pb-4">
+                    {initialProjectPipeline.map((column) => (
+                       <KanbanColumn key={column.id} title={column.title} count={0} >
+                        <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
+                      </KanbanColumn>
+                    ))}
+                </div>
+            )}
         </>
     );
 }
