@@ -265,14 +265,37 @@ export default function SalesKanbanWrapper() {
 
     if (!isClient) {
         return (
-            <div className="flex gap-4 pb-4">
-                {Array.from({ length: 6 }).map((_, i) => (
-                    <KanbanColumn key={i} title={<div className="h-6 bg-muted rounded w-24 animate-pulse" />} count={0}>
-                        <Card><CardHeader><CardTitle><div className="h-4 bg-muted rounded w-3/4 animate-pulse" /></CardTitle></CardHeader><CardContent><div className="space-y-2"><div className="h-4 bg-muted rounded w-full" /><div className="h-4 bg-muted rounded w-5/6" /></div></CardContent><CardFooter><div className="h-8 bg-muted rounded w-full" /></CardFooter></Card>
-                    </KanbanColumn>
-                ))}
-            </div>
-        )
+            <>
+                <div className="flex justify-end mb-4">
+                    <AddDealDialog onDealAdd={addDeal} />
+                </div>
+                <div className="flex gap-4 pb-4">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                        <div key={i} className="flex flex-col w-80 shrink-0">
+                            <div className="flex items-center justify-between p-2 mb-2">
+                                <div className="h-6 bg-muted rounded w-24 animate-pulse" />
+                            </div>
+                            <div className="flex-1">
+                                <div className="flex flex-col gap-4 pr-3 h-[calc(100vh-220px)]">
+                                    <Card>
+                                        <CardHeader className="p-4 pb-2">
+                                            <div className="h-4 bg-muted rounded w-3/4 animate-pulse" />
+                                        </CardHeader>
+                                        <CardContent className="p-4 pt-2 space-y-2">
+                                            <div className="h-4 bg-muted rounded w-full" />
+                                            <div className="h-4 bg-muted rounded w-5/6" />
+                                        </CardContent>
+                                        <CardFooter className="p-4 pt-0">
+                                            <div className="h-8 bg-muted rounded w-full animate-pulse" />
+                                        </CardFooter>
+                                    </Card>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </>
+        );
     }
 
     return (
@@ -283,7 +306,7 @@ export default function SalesKanbanWrapper() {
             
             <KanbanBoard onDragEnd={onDragEnd}>
                 {salesPipeline.map((column, colIndex) => (
-                    <Droppable key={column.id} droppableId={column.id}>
+                    <Droppable key={column.id} droppableId={String(column.id)}>
                         {(provided) => (
                             <KanbanColumn
                                 ref={provided.innerRef}
