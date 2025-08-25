@@ -324,9 +324,10 @@ function EditClientDialog({ client, onClientUpdate, children }: { client: Client
   );
 }
 
-function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: Client; onDealAdd: (deal: Omit<Deal, 'id' | 'order'>) => void; children: React.ReactNode }) {
+function CreateDealFromClientDialog({ client, children }: { client: Client; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
+  const { addDeal } = useAppContext();
   const form = useForm<z.infer<typeof newDealSchema>>({
     resolver: zodResolver(newDealSchema),
     defaultValues: {
@@ -353,7 +354,7 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
         fallback: values.pocName.substring(0, 2).toUpperCase(),
       },
     };
-    onDealAdd(newDealData);
+    addDeal(newDealData);
     setOpen(false);
     form.reset();
     toast({
@@ -449,7 +450,7 @@ function CreateDealFromClientDialog({ client, onDealAdd, children }: { client: C
 
 
 export default function ClientsPage() {
-  const { clients, addClient, deleteClient, addDeal, projectPipeline, salesPipeline, updateClient } = useAppContext();
+  const { clients, addClient, deleteClient, projectPipeline, salesPipeline, updateClient } = useAppContext();
   const { toast } = useToast();
 
   const handleClientAdd = (clientData: Omit<Client, 'id'>) => {
@@ -467,10 +468,6 @@ export default function ClientsPage() {
       description: 'The client has been removed from your CRM.',
     });
   };
-
-  const handleDealAdd = (dealData: Omit<Deal, 'id' | 'order'>) => {
-    addDeal(dealData);
-  }
 
   const handleViewContacts = () => {
     toast({
@@ -525,7 +522,7 @@ export default function ClientsPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <CreateDealFromClientDialog client={client} onDealAdd={handleDealAdd}>
+                    <CreateDealFromClientDialog client={client}>
                       <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
                         Create New Deal
                       </DropdownMenuItem>

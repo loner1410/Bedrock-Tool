@@ -36,8 +36,7 @@ const initialTasksSeed: Omit<Task, 'id'>[] = [];
 const deserializeDates = (data: any): any => {
     if (data === null || typeof data !== 'object') {
         return data;
-
-              }
+    }
     if (data.seconds !== undefined && data.nanoseconds !== undefined && typeof data.toDate === 'function') {
         return data.toDate();
     }
@@ -314,15 +313,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const clientSlug = createClientSlug(dealData.companyName);
     
     try {
-        const targetColumnRef = collection(db, 'salesPipeline', 'proposal-sent', 'deals');
-        const targetColumnSnapshot = await getDocs(query(targetColumnRef, orderBy("order", "desc")));
-        const newOrder = targetColumnSnapshot.empty ? 0 : (targetColumnSnapshot.docs[0].data().order || 0) + 1;
+        const targetColumnQuery = query(collection(db, 'salesPipeline', 'proposal-sent', 'deals'));
+        const targetColumnSnapshot = await getDocs(targetColumnQuery);
+        const newOrder = targetColumnSnapshot.size;
 
         const batch = writeBatch(db);
-
-        const newDealData: Omit<Deal, 'id'> = { ...dealData, order: newOrder };
+        
         const dealRef = doc(collection(db, 'salesPipeline', 'proposal-sent', 'deals'));
-        batch.set(dealRef, newDealData);
+        const dealWithOrder = { ...dealData, order: newOrder };
+        batch.set(dealRef, dealWithOrder);
         
         const clientRef = doc(db, 'clients', clientSlug);
         const clientDoc = await getDoc(clientRef);
@@ -344,7 +343,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         console.error("Error adding deal and client: ", error);
         toast({ title: 'Error', description: 'Failed to add deal.', variant: 'destructive' });
     }
-};
+  };
 
   const updateDeal = async (dealId: string, columnId: string, updatedData: Partial<Deal>) => {
     try {
@@ -425,9 +424,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   
         destDeals.forEach((deal, index) => {
           const newRef = doc(db, destPath, String(deal.id));
-          const dealData = { ...deal, order: index };
-          delete (dealData as any).id;
-          batch.set(newRef, dealData);
+          const {id, ...dealData} = deal;
+          batch.set(newRef, {...dealData, order: index});
         });
       }
   
@@ -440,31 +438,26 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   
 const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
     const clientSlug = createClientSlug(deal.companyName);
+    
+    // Perform reads outside the transaction
+    const [closedWonSnapshot, scopingTasksSnapshot] = await Promise.all([
+        getDocs(query(collection(db, 'salesPipeline', 'closed-won', 'deals'))),
+        getDocs(query(collection(db, 'projectPipeline', 'scoping', 'tasks')))
+    ]);
+    const newOrderInWon = closedWonSnapshot.size;
+    const newOrderInScoping = scopingTasksSnapshot.size;
 
     try {
-        const [closedWonSnapshot, scopingTasksSnapshot] = await Promise.all([
-            getDocs(query(collection(db, 'salesPipeline', 'closed-won', 'deals'))),
-            getDocs(query(collection(db, 'projectPipeline', 'scoping', 'tasks')))
-        ]);
-        const newOrderInWon = closedWonSnapshot.size;
-        const newOrderInScoping = scopingTasksSnapshot.size;
-
         await runTransaction(db, async (transaction) => {
             const clientRef = doc(db, 'clients', clientSlug);
             const sourceDealRef = doc(db, 'salesPipeline', sourceColumnId, 'deals', deal.id);
             const destDealRef = doc(db, 'salesPipeline', 'closed-won', 'deals', deal.id);
             const projectRef = doc(collection(db, 'projectPipeline', 'scoping', 'tasks'));
-
-            const [dealDocSnapshot, clientDoc] = await Promise.all([
-                transaction.get(sourceDealRef),
-                transaction.get(clientRef)
-            ]);
             
-            if (!dealDocSnapshot.exists()) {
-                throw new Error("Deal does not exist!");
-            }
-            const { id, ...dealWithoutId } = deal;
-
+            // READ phase within transaction
+            const clientDoc = await transaction.get(clientRef);
+            
+            // WRITE phase
             let clientCreated = false;
             if (!clientDoc.exists()) {
                 const newClientData: Omit<Client, 'id'> = {
@@ -476,7 +469,9 @@ const handleDealWon = async (deal: Deal, sourceColumnId: string) => {
                 clientCreated = true;
             }
             
+            const { id, ...dealWithoutId } = deal;
             transaction.set(destDealRef, {...dealWithoutId, order: newOrderInWon});
+
             transaction.delete(sourceDealRef);
             
             const taskData: Omit<ProjectTask, 'id' | 'order' | 'clientId'> = {
@@ -590,9 +585,8 @@ const reorderProjectPipeline = async (source: DropResult['source'], destination:
 
             destTasks.forEach((task, index) => {
                 const newRef = doc(db, destPath, String(task.id));
-                const taskData = { ...task, order: index };
-                delete (taskData as any).id;
-                batch.set(newRef, taskData);
+                const {id, ...taskData} = task;
+                batch.set(newRef, {...taskData, order: index});
             });
         }
 
@@ -654,5 +648,3 @@ export const useAppContext = () => {
   }
   return context;
 };
-
-    

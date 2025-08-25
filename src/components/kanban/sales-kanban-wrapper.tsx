@@ -216,7 +216,7 @@ function SalesDealCard({ deal, columnId, onDealUpdate, onDealDelete, onMove, isF
 }
 
 export default function SalesKanbanWrapper() {
-    const { salesPipeline, addDeal, updateDeal, deleteDeal, reorderSalesPipeline, handleDealWon } = useAppContext();
+    const { salesPipeline, updateDeal, deleteDeal, reorderSalesPipeline, handleDealWon } = useAppContext();
     const [isClient, setIsClient] = useState(false);
     const lastSigRef = useRef<string>("");
 
@@ -289,7 +289,7 @@ export default function SalesKanbanWrapper() {
         return (
             <>
                 <div className="flex justify-end mb-4">
-                    <AddDealDialog onDealAdd={addDeal} />
+                    <AddDealDialog />
                 </div>
                 <div className="flex gap-4 pb-4">
                     {Array.from({ length: 6 }).map((_, i) => (
@@ -323,7 +323,7 @@ export default function SalesKanbanWrapper() {
     return (
         <>
             <div className="flex justify-end mb-4">
-                <AddDealDialog onDealAdd={addDeal} />
+                <AddDealDialog />
             </div>
             
             <KanbanBoard onDragEnd={onDragEnd}>
