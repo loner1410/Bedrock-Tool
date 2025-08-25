@@ -2,6 +2,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useAppContext } from '@/context/app-context';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -25,8 +26,9 @@ const dealSchema = z.object({
   intent: z.string().optional(),
 });
 
-export function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id' | 'order'>) => void }) {
+export function AddDealDialog() {
   const [open, setOpen] = useState(false);
+  const { addDeal } = useAppContext();
   const { toast } = useToast();
   const form = useForm<z.infer<typeof dealSchema>>({
     resolver: zodResolver(dealSchema),
@@ -46,7 +48,7 @@ export function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id'
     const newDealData: Omit<Deal, 'id' | 'order'> = {
       ...values,
       intent: values.intent || '',
-      website: `${values.companyName.toLowerCase().replace(/\s/g, '')}.com`,
+      website: `https://${values.companyName.toLowerCase().replace(/\s/g, '')}.com`,
       companySize: '10-49',
       mainOfficeAddress: `${values.city}, USA`,
       contact: {
@@ -55,7 +57,7 @@ export function AddDealDialog({ onDealAdd }: { onDealAdd: (deal: Omit<Deal, 'id'
         fallback: values.pocName.substring(0, 2).toUpperCase(),
       },
     };
-    onDealAdd(newDealData);
+    addDeal(newDealData);
     setOpen(false);
     form.reset();
     toast({

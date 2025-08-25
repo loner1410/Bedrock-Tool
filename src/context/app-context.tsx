@@ -36,7 +36,8 @@ const initialTasksSeed: Omit<Task, 'id'>[] = [];
 const deserializeDates = (data: any): any => {
     if (data === null || typeof data !== 'object') {
         return data;
-    }
+
+              }
     if (data.seconds !== undefined && data.nanoseconds !== undefined && typeof data.toDate === 'function') {
         return data.toDate();
     }
