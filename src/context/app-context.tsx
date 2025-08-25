@@ -313,16 +313,16 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const clientSlug = createClientSlug(dealData.companyName);
     
     try {
-        const targetColumnQuery = query(collection(db, 'salesPipeline', 'proposal-sent', 'deals'));
-        const targetColumnSnapshot = await getDocs(targetColumnQuery);
-        const newOrder = targetColumnSnapshot.size;
+        const targetColumnRef = collection(db, 'salesPipeline', 'proposal-sent', 'deals');
+        const targetColumnSnapshot = await getDocs(query(targetColumnRef, orderBy("order", "desc")));
+        const newOrder = targetColumnSnapshot.empty ? 0 : (targetColumnSnapshot.docs[0].data().order || 0) + 1;
 
         const batch = writeBatch(db);
 
+        const newDealData: Omit<Deal, 'id'> = { ...dealData, order: newOrder };
         const dealRef = doc(collection(db, 'salesPipeline', 'proposal-sent', 'deals'));
-        const deal: Omit<Deal, 'id'> = { ...dealData, order: newOrder };
-        batch.set(dealRef, deal);
-
+        batch.set(dealRef, newDealData);
+        
         const clientRef = doc(db, 'clients', clientSlug);
         const clientDoc = await getDoc(clientRef);
         if (!clientDoc.exists()) {
@@ -336,13 +336,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             };
             batch.set(clientRef, newClientData);
         }
+        
         await batch.commit();
 
     } catch (error) {
         console.error("Error adding deal and client: ", error);
         toast({ title: 'Error', description: 'Failed to add deal.', variant: 'destructive' });
     }
-  };
+};
 
   const updateDeal = async (dealId: string, columnId: string, updatedData: Partial<Deal>) => {
     try {
@@ -652,3 +653,5 @@ export const useAppContext = () => {
   }
   return context;
 };
+
+    
